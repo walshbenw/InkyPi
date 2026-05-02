@@ -1,0 +1,160 @@
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+body {
+    font-family: 'Jost', sans-serif;
+    background: #fff;
+    color: #111;
+    height: 100dvh;
+    width: 100dvw;
+    overflow: hidden;
+}
+
+.container {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    width: 100%;
+}
+
+.cta-container {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    gap: min(1.5dvw, 1.5dvh);
+}
+
+/* ── header bar ── */
+.top-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    border-bottom: min(0.4dvw, 0.4dvh) solid #cc0000;
+    padding-bottom: min(0.8dvw, 0.8dvh);
+}
+
+.board-title {
+    font-size: min(5dvw, 5dvh);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+}
+
+.updated {
+    font-size: min(2.5dvw, 2.5dvh);
+    color: #888;
+}
+
+/* ── stop group ── */
+.stop-group {
+    display: flex;
+    flex-direction: column;
+    gap: min(0.6dvw, 0.6dvh);
+    flex: 1;
+}
+
+.stop-header {
+    display: flex;
+    align-items: baseline;
+    gap: min(1dvw, 1dvh);
+    margin-bottom: min(0.4dvw, 0.4dvh);
+}
+
+.stop-name {
+    font-size: min(3.5dvw, 3.5dvh);
+    font-weight: 700;
+}
+
+.stop-subtitle {
+    font-size: min(2.2dvw, 2.2dvh);
+    color: #888;
+}
+
+/* ── arrival row ── */
+.arrival-row {
+    display: flex;
+    align-items: center;
+    gap: min(1.5dvw, 1.5dvh);
+    padding: min(0.5dvw, 0.5dvh) 0;
+    border-bottom: 1px solid #eee;
+}
+
+.arrival-row.delayed .destination {
+    opacity: 0.6;
+}
+
+.route-badge {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: min(5dvw, 5dvh);
+    height: min(5dvw, 5dvh);
+    border-radius: 50%;
+    color: #fff;
+    font-size: min(2.5dvw, 2.5dvh);
+    font-weight: 800;
+    flex-shrink: 0;
+    padding: 0 min(0.5dvw, 0.5dvh);
+}
+
+.arrival-info {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    overflow: hidden;
+}
+
+.destination {
+    font-size: min(3dvw, 3dvh);
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.direction {
+    font-size: min(2dvw, 2dvh);
+    color: #888;
+}
+
+.arrival-time {
+    display: flex;
+    align-items: center;
+    gap: min(0.5dvw, 0.5dvh);
+    flex-shrink: 0;
+    text-align: right;
+}
+
+.arriving {
+    font-size: min(3dvw, 3dvh);
+    font-weight: 800;
+    color: #cc0000;
+}
+
+.minutes {
+    font-size: min(4dvw, 4dvh);
+    font-weight: 700;
+}
+
+.min-label {
+    font-size: min(2dvw, 2dvh);
+    color: #888;
+}
+
+.delay-flag {
+    font-size: min(1.8dvw, 1.8dvh);
+    font-weight: 700;
+    color: #fff;
+    background: #cc0000;
+    padding: 1px 4px;
+    border-radius: 3px;
+}
+
+.no-arrivals {
+    font-size: min(2.5dvw, 2.5dvh);
+    color: #aaa;
+    text-align: center;
+    padding: min(2dvw, 2dvh) 0;
+}

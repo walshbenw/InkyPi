@@ -1,0 +1,6 @@
+{
+    "display_name": "CTA Bus Departures",
+    "id": "cta_bus_departures",
+    "class": "CtaBusDepartures",
+    "repository": ""
+}

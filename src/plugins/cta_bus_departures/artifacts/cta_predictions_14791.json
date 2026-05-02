@@ -1,0 +1,25 @@
+{
+    "bustime-response": {
+        "prd": [
+            {
+                "tmstmp": "20260502 10:23",
+                "typ": "A",
+                "stpnm": "Clark & Balmoral",
+                "stpid": "14791",
+                "vid": "4353",
+                "dstp": 6637,
+                "rt": "22",
+                "rtdd": "22",
+                "rtdir": "Northbound",
+                "des": "Howard",
+                "prdtm": "20260502 10:33",
+                "tablockid": "22 -507",
+                "tatripid": "88383370",
+                "origtatripno": "276029568",
+                "dly": false,
+                "prdctdn": "9",
+                "zone": ""
+            }
+        ]
+    }
+}

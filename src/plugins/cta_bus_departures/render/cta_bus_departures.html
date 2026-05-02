@@ -1,0 +1,43 @@
+{% extends "plugin.html" %}
+
+{% block content %}
+<div class="cta-container">
+    <div class="top-bar">
+        <span class="board-title">Bus Departures</span>
+        <span class="updated">Updated {{ updated }}</span>
+    </div>
+
+    {% for group in stop_groups %}
+    <div class="stop-group">
+        <div class="stop-header">
+            <span class="stop-name">{{ group.name }}</span>
+            <span class="stop-subtitle">{{ group.subtitle }}</span>
+        </div>
+
+        {% if group.arrivals %}
+            {% for arr in group.arrivals %}
+            <div class="arrival-row{% if arr.delayed %} delayed{% endif %}">
+                <span class="route-badge" style="background-color: {{ arr.color }};">
+                    {{ arr.route }}
+                </span>
+                <div class="arrival-info">
+                    <span class="destination">{{ arr.destination }}</span>
+                    <span class="direction">{{ arr.direction }}</span>
+                </div>
+                <span class="arrival-time">
+                    {% if arr.is_due %}
+                        <span class="arriving">DUE</span>
+                    {% else %}
+                        <span class="minutes">{{ arr.minutes }}</span><span class="min-label"> min</span>
+                    {% endif %}
+                    {% if arr.delayed %}<span class="delay-flag">DLY</span>{% endif %}
+                </span>
+            </div>
+            {% endfor %}
+        {% else %}
+            <div class="no-arrivals">No upcoming arrivals</div>
+        {% endif %}
+    </div>
+    {% endfor %}
+</div>
+{% endblock %}

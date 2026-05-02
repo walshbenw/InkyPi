@@ -1,0 +1,115 @@
+<div class="form-group">
+    <label class="form-label">Stops</label>
+    <div id="watch-list"></div>
+    <input type="hidden" id="watches" name="watches" value="[]" />
+</div>
+
+<div class="form-group" style="border: 1px solid #ddd; padding: 12px; border-radius: 6px;">
+    <label class="form-label">Add a Stop</label>
+
+    <div class="form-group">
+        <label for="input-stop-id" class="form-label">Stop ID <span style="font-weight:normal; font-size:0.85em;">(find at transitchicago.com or on the bus stop sign)</span></label>
+        <input type="text" id="input-stop-id" class="form-input" placeholder="e.g. 14791" />
+    </div>
+
+    <div class="form-group">
+        <label for="input-display-name" class="form-label">Display Name <span style="font-weight:normal; font-size:0.85em;">(optional — defaults to stop name from CTA)</span></label>
+        <input type="text" id="input-display-name" class="form-input" placeholder="e.g. Clark & Belmont" />
+    </div>
+
+    <div class="form-group">
+        <label for="input-route-filter" class="form-label">Route Filter <span style="font-weight:normal; font-size:0.85em;">(optional — leave blank to show all routes at this stop)</span></label>
+        <input type="text" id="input-route-filter" class="form-input" placeholder="e.g. 22" />
+    </div>
+
+    <button type="button" class="action-button compact" onclick="addWatch()">Add Stop</button>
+</div>
+
+<div class="form-group">
+    <label for="max_arrivals" class="form-label">Max Arrivals</label>
+    <select id="max_arrivals" name="max_arrivals" class="form-input">
+        <option value="4">4</option>
+        <option value="6">6</option>
+        <option value="8" selected>8</option>
+        <option value="10">10</option>
+        <option value="12">12</option>
+    </select>
+</div>
+
+<div class="form-group">
+    <label for="min_minutes" class="form-label">Minimum Minutes</label>
+    <select id="min_minutes" name="min_minutes" class="form-input">
+        <option value="0" selected>Show all</option>
+        <option value="1">1 min</option>
+        <option value="2">2 min</option>
+        <option value="3">3 min</option>
+        <option value="5">5 min</option>
+        <option value="10">10 min</option>
+    </select>
+</div>
+
+<script>
+    let watches = [];
+
+    function renderWatchList() {
+        const container = document.getElementById('watch-list');
+        if (watches.length === 0) {
+            container.innerHTML = '<p style="color:#888; font-size:0.9em;">No stops added yet.</p>';
+            document.getElementById('watches').value = JSON.stringify(watches);
+            return;
+        }
+        container.innerHTML = watches.map((w, i) => `
+            <div style="display:flex; justify-content:space-between; align-items:center;
+                        padding:8px 10px; border:1px solid #ddd; border-radius:4px; margin-bottom:6px;">
+                <div>
+                    <strong>${w.display_name || 'Stop #' + w.stop_id}</strong>
+                    <span style="color:#888; font-size:0.85em; margin-left:8px;">
+                        Stop #${w.stop_id}${w.route_filter ? ' · Route ' + w.route_filter : ''}
+                    </span>
+                </div>
+                <button type="button" class="action-button compact" onclick="removeWatch(${i})"
+                        style="background:#cc0000; color:white; border:none;">Remove</button>
+            </div>
+        `).join('');
+        document.getElementById('watches').value = JSON.stringify(watches);
+    }
+
+    function addWatch() {
+        const stopId = document.getElementById('input-stop-id').value.trim();
+        const displayName = document.getElementById('input-display-name').value.trim();
+        const routeFilter = document.getElementById('input-route-filter').value.trim();
+
+        if (!stopId) {
+            alert('Stop ID is required.');
+            return;
+        }
+        if (watches.some(w => w.stop_id === stopId && w.route_filter === routeFilter)) {
+            alert('This stop/route combination is already in the list.');
+            return;
+        }
+
+        watches.push({ stop_id: stopId, display_name: displayName, route_filter: routeFilter });
+        document.getElementById('input-stop-id').value = '';
+        document.getElementById('input-display-name').value = '';
+        document.getElementById('input-route-filter').value = '';
+        renderWatchList();
+    }
+
+    function removeWatch(index) {
+        watches.splice(index, 1);
+        renderWatchList();
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        if (loadPluginSettings) {
+            try {
+                watches = JSON.parse(pluginSettings.watches || '[]');
+            } catch (e) {
+                watches = [];
+            }
+            document.getElementById('max_arrivals').value = pluginSettings.max_arrivals || '8';
+            document.getElementById('min_minutes').value = pluginSettings.min_minutes || '0';
+        }
+        renderWatchList();
+    });
+</script>

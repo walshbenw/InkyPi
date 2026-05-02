@@ -5,6 +5,7 @@ from refresh_task import ManualRefresh, PlaylistRefresh
 import json
 import os
 import logging
+import requests
 
 logger = logging.getLogger(__name__)
 plugin_bp = Blueprint("plugin", __name__)
@@ -256,3 +257,110 @@ def update_now():
         return jsonify({"error": f"An error occurred: {str(e)}"}), 500
 
     return jsonify({"success": True, "message": "Display updated"}), 200
+
+
+# ── CTA Bus Departures proxy endpoints ────────────────────────────────────────
+
+def _cta_api_key():
+    device_config = current_app.config['DEVICE_CONFIG']
+    key = device_config.load_env_key("CTA_BUS_API_KEY")
+    if not key:
+        raise RuntimeError("CTA_BUS_API_KEY not configured")
+    return key
+
+
+@plugin_bp.route('/plugin/cta_bus_departures/directions')
+def cta_bus_directions():
+    """Proxy CTA getdirections so the API key stays server-side."""
+    rt = request.args.get('rt', '').strip()
+    if not rt:
+        return jsonify({"error": "rt parameter required"}), 400
+    try:
+        from plugins.cta_bus_departures.cta_bus_departures import CTA_BASE_URL
+        resp = requests.get(
+            f"{CTA_BASE_URL}/getdirections",
+            params={"key": _cta_api_key(), "rt": rt, "format": "json"},
+            timeout=15,
+        )
+        resp.raise_for_status()
+        dirs = resp.json().get("bustime-response", {}).get("directions", [])
+        return jsonify([d["dir"] for d in dirs])
+    except RuntimeError as e:
+        return jsonify({"error": str(e)}), 503
+    except Exception as e:
+        logger.exception("CTA directions proxy error")
+        return jsonify({"error": str(e)}), 500
+
+
+@plugin_bp.route('/plugin/cta_bus_departures/stops')
+def cta_bus_stops():
+    """Proxy CTA getstops so the API key stays server-side."""
+    rt = request.args.get('rt', '').strip()
+    direction = request.args.get('dir', '').strip()
+    if not rt or not direction:
+        return jsonify({"error": "rt and dir parameters required"}), 400
+    try:
+        from plugins.cta_bus_departures.cta_bus_departures import CTA_BASE_URL
+        resp = requests.get(
+            f"{CTA_BASE_URL}/getstops",
+            params={"key": _cta_api_key(), "rt": rt, "dir": direction, "format": "json"},
+            timeout=15,
+        )
+        resp.raise_for_status()
+        stops = resp.json().get("bustime-response", {}).get("stops", [])
+        return jsonify(stops)
+    except RuntimeError as e:
+        return jsonify({"error": str(e)}), 503
+    except Exception as e:
+        logger.exception("CTA stops proxy error")
+        return jsonify({"error": str(e)}), 500
+
+
+@plugin_bp.route('/plugin/cta_bus_departures/saved_stops', methods=['GET'])
+def cta_get_saved_stops():
+    """Return the current saved stops DB."""
+    try:
+        from plugins.cta_bus_departures.cta_bus_departures import load_stops_db
+        return jsonify(load_stops_db())
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@plugin_bp.route('/plugin/cta_bus_departures/saved_stops', methods=['POST'])
+def cta_save_stop():
+    """Add a stop to the saved stops DB."""
+    data = request.get_json(silent=True) or {}
+    if not data.get("stop_id"):
+        return jsonify({"error": "stop_id required"}), 400
+    try:
+        from plugins.cta_bus_departures.cta_bus_departures import add_stop_to_db
+        updated = add_stop_to_db({
+            "stop_id":      data["stop_id"],
+            "stop_name":    data.get("stop_name", ""),
+            "route":        data.get("route", ""),
+            "route_name":   data.get("route_name", ""),
+            "direction":    data.get("direction", ""),
+            "display_name": data.get("display_name", ""),
+        })
+        return jsonify({"success": True, "stops": updated})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@plugin_bp.route('/plugin/cta_bus_departures/saved_stops', methods=['DELETE'])
+def cta_delete_saved_stop():
+    """Remove a stop from the saved stops DB."""
+    data = request.get_json(silent=True) or {}
+    stop_id = data.get("stop_id", "").strip()
+    if not stop_id:
+        return jsonify({"error": "stop_id required"}), 400
+    try:
+        from plugins.cta_bus_departures.cta_bus_departures import remove_stop_from_db
+        updated = remove_stop_from_db(
+            stop_id,
+            route=data.get("route") or None,
+            direction=data.get("direction") or None,
+        )
+        return jsonify({"success": True, "stops": updated})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500

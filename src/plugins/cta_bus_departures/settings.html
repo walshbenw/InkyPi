@@ -1,30 +1,103 @@
+{% raw %}
+<style>
+    .cta-section-title { font-weight: 700; margin-bottom: 8px; font-size: 0.95em; text-transform: uppercase; letter-spacing: 0.04em; color: #444; }
+    .cta-saved-stop {
+        display: flex; align-items: center; gap: 10px;
+        padding: 8px 10px; border: 1px solid #ddd; border-radius: 4px; margin-bottom: 6px;
+    }
+    .cta-saved-stop .info { flex: 1; min-width: 0; }
+    .cta-saved-stop .info .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cta-saved-stop .info .meta { color: #888; font-size: 0.82em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cta-watch-item {
+        display: flex; align-items: center; gap: 10px;
+        padding: 8px 10px; border: 1px solid #ddd; border-radius: 4px; margin-bottom: 6px;
+    }
+    .cta-watch-item .info { flex: 1; min-width: 0; }
+    .cta-watch-item .info .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cta-watch-item .info .meta { color: #888; font-size: 0.82em; }
+    .route-dot {
+        display: inline-flex; align-items: center; justify-content: center;
+        border-radius: 50%; color: #fff; font-weight: 800; flex-shrink: 0;
+        text-align: center; line-height: 1;
+    }
+    .cta-add-panel { border: 1px solid #ddd; padding: 14px; border-radius: 6px; }
+    .cta-add-panel .form-group { margin-bottom: 10px; }
+    .cta-add-panel .form-group:last-child { margin-bottom: 0; }
+    .cta-btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+    select:disabled { opacity: 0.45; }
+    .cta-notice { color: #888; font-size: 0.85em; font-style: italic; }
+</style>
+{% endraw %}
+
+<!-- ── Saved Stops ── -->
 <div class="form-group">
-    <label class="form-label">Stops</label>
+    <div class="cta-section-title">Saved Stops</div>
+    <div id="saved-stops-list"></div>
+</div>
+
+<div style="border-top: 1px solid #eee; margin: 4px 0 16px;"></div>
+
+<!-- ── Board (watch list) ── -->
+<div class="form-group">
+    <div class="cta-section-title">Your Board</div>
     <div id="watch-list"></div>
     <input type="hidden" id="watches" name="watches" value="[]" />
 </div>
 
-<div class="form-group" style="border: 1px solid #ddd; padding: 12px; border-radius: 6px;">
-    <label class="form-label">Add a Stop</label>
+<div style="border-top: 1px solid #eee; margin: 4px 0 16px;"></div>
 
-    <div class="form-group">
-        <label for="input-stop-id" class="form-label">Stop ID <span style="font-weight:normal; font-size:0.85em;">(find at transitchicago.com or on the bus stop sign)</span></label>
-        <input type="text" id="input-stop-id" class="form-input" placeholder="e.g. 14791" />
+<!-- ── Add a Stop ── -->
+<div class="form-group">
+    <div class="cta-section-title">Add a Stop</div>
+    <div class="cta-add-panel">
+
+        <div class="form-group">
+            <label class="form-label">Route</label>
+            <select id="add-route" class="form-input" onchange="onRouteChange()">
+                <option value="">— select a route —</option>
+            </select>
+            <div id="routes-notice" class="cta-notice" style="display:none; margin-top:4px;">
+                Run the plugin once to populate the route list.
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label">Direction</label>
+            <select id="add-direction" class="form-input" disabled onchange="onDirectionChange()">
+                <option value="">— select a route first —</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label">Stop</label>
+            <select id="add-stop" class="form-input" disabled onchange="onStopChange()">
+                <option value="">— select a direction first —</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label">
+                Display Name
+                <span style="font-weight:normal; font-size:0.85em;">(optional — defaults to stop name)</span>
+            </label>
+            <input type="text" id="add-display-name" class="form-input" placeholder="e.g. Broadway & Barry SB" />
+        </div>
+
+        <div class="cta-btn-row">
+            <button type="button" class="action-button compact" onclick="saveStop()" id="btn-save-stop" disabled>
+                Save Stop
+            </button>
+            <button type="button" class="action-button compact" onclick="addToBoard()" id="btn-add-board" disabled>
+                Add to Board
+            </button>
+        </div>
+        <div id="add-status" style="font-size:0.85em; margin-top:8px; min-height:1.2em;"></div>
     </div>
-
-    <div class="form-group">
-        <label for="input-display-name" class="form-label">Display Name <span style="font-weight:normal; font-size:0.85em;">(optional — defaults to stop name from CTA)</span></label>
-        <input type="text" id="input-display-name" class="form-input" placeholder="e.g. Clark & Belmont" />
-    </div>
-
-    <div class="form-group">
-        <label for="input-route-filter" class="form-label">Route Filter <span style="font-weight:normal; font-size:0.85em;">(optional — leave blank to show all routes at this stop)</span></label>
-        <input type="text" id="input-route-filter" class="form-input" placeholder="e.g. 22" />
-    </div>
-
-    <button type="button" class="action-button compact" onclick="addWatch()">Add Stop</button>
 </div>
 
+<div style="border-top: 1px solid #eee; margin: 4px 0 16px;"></div>
+
+<!-- ── Display Settings ── -->
 <div class="form-group">
     <label for="max_arrivals" class="form-label">Max Arrivals</label>
     <select id="max_arrivals" name="max_arrivals" class="form-input">
@@ -37,7 +110,7 @@
 </div>
 
 <div class="form-group">
-    <label for="min_minutes" class="form-label">Minimum Minutes</label>
+    <label for="min_minutes" class="form-label">Hide arrivals sooner than</label>
     <select id="min_minutes" name="min_minutes" class="form-input">
         <option value="0" selected>Show all</option>
         <option value="1">1 min</option>
@@ -49,67 +122,282 @@
 </div>
 
 <script>
-    let watches = [];
+const routesData  = {{ routes_json | safe }};
+const routeMap    = Object.fromEntries(routesData.map(r => [r.rt, r]));
+let savedStops    = {{ stops_db_json | safe }};
+let watches       = [];
 
-    function renderWatchList() {
-        const container = document.getElementById('watch-list');
-        if (watches.length === 0) {
-            container.innerHTML = '<p style="color:#888; font-size:0.9em;">No stops added yet.</p>';
-            document.getElementById('watches').value = JSON.stringify(watches);
-            return;
-        }
-        container.innerHTML = watches.map((w, i) => `
-            <div style="display:flex; justify-content:space-between; align-items:center;
-                        padding:8px 10px; border:1px solid #ddd; border-radius:4px; margin-bottom:6px;">
-                <div>
-                    <strong>${w.display_name || 'Stop #' + w.stop_id}</strong>
-                    <span style="color:#888; font-size:0.85em; margin-left:8px;">
-                        Stop #${w.stop_id}${w.route_filter ? ' · Route ' + w.route_filter : ''}
-                    </span>
-                </div>
-                <button type="button" class="action-button compact" onclick="removeWatch(${i})"
-                        style="background:#cc0000; color:white; border:none;">Remove</button>
+// ── helpers ──────────────────────────────────────────────────────────────────
+
+function routeDot(rt, color, size) {
+    size = size || 28;
+    const fs = Math.round(size * 0.42);
+    return `<span class="route-dot" style="width:${size}px;height:${size}px;background:${color};font-size:${fs}px;">${rt}</span>`;
+}
+
+function setStatus(msg, isError) {
+    const el = document.getElementById('add-status');
+    el.style.color = isError ? '#cc0000' : '#337733';
+    el.textContent = msg;
+    if (msg) setTimeout(() => { if (el.textContent === msg) el.textContent = ''; }, 3500);
+}
+
+// ── saved stops panel ─────────────────────────────────────────────────────────
+
+function renderSavedStops() {
+    const container = document.getElementById('saved-stops-list');
+    if (!savedStops.length) {
+        container.innerHTML = '<p class="cta-notice">No stops saved yet. Use "Save Stop" below to build your library.</p>';
+        return;
+    }
+    container.innerHTML = savedStops.map((s, i) => {
+        const route = routeMap[s.route];
+        const badge = s.route
+            ? routeDot(s.route, route ? route.rtclr : '#CC0000', 28)
+            : `<span class="route-dot" style="width:28px;height:28px;background:#888;font-size:10px;">All</span>`;
+        const routeLabel = s.route
+            ? (s.route_name ? `Rt ${s.route} — ${s.route_name}` : `Rt ${s.route}`)
+            : 'All routes';
+        const dirLabel = s.direction ? ` · ${s.direction}` : '';
+        return `
+        <div class="cta-saved-stop">
+            ${badge}
+            <div class="info">
+                <div class="name">${s.display_name || s.stop_name || 'Stop #' + s.stop_id}</div>
+                <div class="meta">Stop #${s.stop_id} · ${routeLabel}${dirLabel}</div>
             </div>
-        `).join('');
-        document.getElementById('watches').value = JSON.stringify(watches);
-    }
+            <button type="button" class="action-button compact"
+                    onclick="addSavedStopToBoard(${i})" title="Add to Board">+ Board</button>
+            <button type="button" class="action-button compact"
+                    onclick="deleteSavedStop(${i})"
+                    style="background:#cc0000;color:#fff;border:none;" title="Remove">✕</button>
+        </div>`;
+    }).join('');
+}
 
-    function addWatch() {
-        const stopId = document.getElementById('input-stop-id').value.trim();
-        const displayName = document.getElementById('input-display-name').value.trim();
-        const routeFilter = document.getElementById('input-route-filter').value.trim();
-
-        if (!stopId) {
-            alert('Stop ID is required.');
-            return;
-        }
-        if (watches.some(w => w.stop_id === stopId && w.route_filter === routeFilter)) {
-            alert('This stop/route combination is already in the list.');
-            return;
-        }
-
-        watches.push({ stop_id: stopId, display_name: displayName, route_filter: routeFilter });
-        document.getElementById('input-stop-id').value = '';
-        document.getElementById('input-display-name').value = '';
-        document.getElementById('input-route-filter').value = '';
-        renderWatchList();
-    }
-
-    function removeWatch(index) {
-        watches.splice(index, 1);
-        renderWatchList();
-    }
-
-    document.addEventListener('DOMContentLoaded', () => {
-        if (loadPluginSettings) {
-            try {
-                watches = JSON.parse(pluginSettings.watches || '[]');
-            } catch (e) {
-                watches = [];
-            }
-            document.getElementById('max_arrivals').value = pluginSettings.max_arrivals || '8';
-            document.getElementById('min_minutes').value = pluginSettings.min_minutes || '0';
-        }
-        renderWatchList();
+function addSavedStopToBoard(i) {
+    const s = savedStops[i];
+    const dup = watches.some(w =>
+        w.stop_id === s.stop_id &&
+        w.route_filter === (s.route || '') &&
+        w.direction_filter === (s.direction || '')
+    );
+    if (dup) { setStatus('Already on the board.', true); return; }
+    watches.push({
+        stop_id: s.stop_id,
+        display_name: s.display_name || s.stop_name || '',
+        route_filter: s.route || '',
+        direction_filter: s.direction || '',
     });
+    renderWatchList();
+    setStatus(`Added "${s.display_name || s.stop_name || 'Stop #' + s.stop_id}" to board.`);
+}
+
+function deleteSavedStop(i) {
+    const s = savedStops[i];
+    fetch('/plugin/cta_bus_departures/saved_stops', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ stop_id: s.stop_id, route: s.route, direction: s.direction }),
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.stops) { savedStops = data.stops; renderSavedStops(); }
+    })
+    .catch(() => setStatus('Failed to remove stop.', true));
+}
+
+// ── watch list (board) ────────────────────────────────────────────────────────
+
+function renderWatchList() {
+    const container = document.getElementById('watch-list');
+    document.getElementById('watches').value = JSON.stringify(watches);
+    if (!watches.length) {
+        container.innerHTML = '<p class="cta-notice">No stops on the board yet.</p>';
+        return;
+    }
+    container.innerHTML = watches.map((w, i) => {
+        const route = routeMap[w.route_filter];
+        const badge = w.route_filter
+            ? routeDot(w.route_filter, route ? route.rtclr : '#CC0000', 28)
+            : `<span class="route-dot" style="width:28px;height:28px;background:#888;font-size:10px;">All</span>`;
+        const routeLabel = w.route_filter
+            ? (route ? `Rt ${w.route_filter} — ${route.rtnm}` : `Rt ${w.route_filter}`)
+            : 'All routes';
+        const dirLabel = w.direction_filter ? ` · ${w.direction_filter}` : '';
+        return `
+        <div class="cta-watch-item">
+            ${badge}
+            <div class="info">
+                <div class="name">${w.display_name || 'Stop #' + w.stop_id}</div>
+                <div class="meta">Stop #${w.stop_id} · ${routeLabel}${dirLabel}</div>
+            </div>
+            <button type="button" class="action-button compact"
+                    onclick="removeWatch(${i})"
+                    style="background:#cc0000;color:#fff;border:none;">Remove</button>
+        </div>`;
+    }).join('');
+}
+
+function removeWatch(i) {
+    watches.splice(i, 1);
+    renderWatchList();
+}
+
+// ── add-stop picker ───────────────────────────────────────────────────────────
+
+function onRouteChange() {
+    const rt = document.getElementById('add-route').value;
+    const dirSel = document.getElementById('add-direction');
+    const stopSel = document.getElementById('add-stop');
+    dirSel.innerHTML = '<option value="">— loading… —</option>';
+    dirSel.disabled = true;
+    stopSel.innerHTML = '<option value="">— select a direction first —</option>';
+    stopSel.disabled = true;
+    updateAddButtons();
+
+    if (!rt) {
+        dirSel.innerHTML = '<option value="">— select a route first —</option>';
+        return;
+    }
+
+    fetch(`/plugin/cta_bus_departures/directions?rt=${encodeURIComponent(rt)}`)
+        .then(r => r.json())
+        .then(dirs => {
+            if (!Array.isArray(dirs)) throw new Error(dirs.error || 'Bad response');
+            dirSel.innerHTML = '<option value="">— select a direction —</option>' +
+                dirs.map(d => `<option value="${d}">${d}</option>`).join('');
+            dirSel.disabled = false;
+        })
+        .catch(err => {
+            dirSel.innerHTML = `<option value="">Error: ${err.message}</option>`;
+        });
+}
+
+function onDirectionChange() {
+    const rt  = document.getElementById('add-route').value;
+    const dir = document.getElementById('add-direction').value;
+    const stopSel = document.getElementById('add-stop');
+    stopSel.innerHTML = '<option value="">— loading… —</option>';
+    stopSel.disabled = true;
+    updateAddButtons();
+
+    if (!dir) {
+        stopSel.innerHTML = '<option value="">— select a direction first —</option>';
+        return;
+    }
+
+    fetch(`/plugin/cta_bus_departures/stops?rt=${encodeURIComponent(rt)}&dir=${encodeURIComponent(dir)}`)
+        .then(r => r.json())
+        .then(stops => {
+            if (!Array.isArray(stops)) throw new Error(stops.error || 'Bad response');
+            stopSel.innerHTML = '<option value="">— select a stop —</option>' +
+                stops.map(s => `<option value="${s.stpid}" data-name="${s.stpnm}">${s.stpnm}</option>`).join('');
+            stopSel.disabled = false;
+        })
+        .catch(err => {
+            stopSel.innerHTML = `<option value="">Error: ${err.message}</option>`;
+        });
+}
+
+function onStopChange() {
+    const stopSel = document.getElementById('add-stop');
+    const opt = stopSel.options[stopSel.selectedIndex];
+    const nameInput = document.getElementById('add-display-name');
+    if (opt && opt.dataset.name && !nameInput.value) {
+        nameInput.placeholder = opt.dataset.name;
+    }
+    updateAddButtons();
+}
+
+function updateAddButtons() {
+    const hasStop = !!document.getElementById('add-stop').value;
+    document.getElementById('btn-save-stop').disabled = !hasStop;
+    document.getElementById('btn-add-board').disabled = !hasStop;
+}
+
+function _buildStopObj() {
+    const rt     = document.getElementById('add-route').value;
+    const dir    = document.getElementById('add-direction').value;
+    const stopSel = document.getElementById('add-stop');
+    const opt    = stopSel.options[stopSel.selectedIndex];
+    const stopId   = stopSel.value;
+    const stopName = opt ? opt.dataset.name || opt.textContent : '';
+    const dispName = document.getElementById('add-display-name').value.trim();
+    const route    = routeMap[rt];
+    return {
+        stop_id:      stopId,
+        stop_name:    stopName,
+        route:        rt,
+        route_name:   route ? route.rtnm : '',
+        direction:    dir,
+        display_name: dispName,
+    };
+}
+
+function saveStop() {
+    const obj = _buildStopObj();
+    if (!obj.stop_id) return;
+    fetch('/plugin/cta_bus_departures/saved_stops', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(obj),
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.stops) {
+            savedStops = data.stops;
+            renderSavedStops();
+            setStatus('Stop saved to library.');
+        } else {
+            setStatus(data.error || 'Failed to save.', true);
+        }
+    })
+    .catch(() => setStatus('Failed to save stop.', true));
+}
+
+function addToBoard() {
+    const obj = _buildStopObj();
+    if (!obj.stop_id) return;
+    const dup = watches.some(w =>
+        w.stop_id === obj.stop_id &&
+        w.route_filter === obj.route &&
+        w.direction_filter === obj.direction
+    );
+    if (dup) { setStatus('Already on the board.', true); return; }
+    watches.push({
+        stop_id:          obj.stop_id,
+        display_name:     obj.display_name || obj.stop_name,
+        route_filter:     obj.route,
+        direction_filter: obj.direction,
+    });
+    renderWatchList();
+    setStatus('Added to board.');
+}
+
+// ── init ───────────────────────────────────────────────────────────────────���──
+
+document.addEventListener('DOMContentLoaded', () => {
+    const routeSel = document.getElementById('add-route');
+
+    if (routesData.length === 0) {
+        document.getElementById('routes-notice').style.display = 'block';
+    } else {
+        routesData.forEach(r => {
+            const opt = document.createElement('option');
+            opt.value = r.rt;
+            opt.textContent = `${r.rt} — ${r.rtnm}`;
+            routeSel.appendChild(opt);
+        });
+    }
+
+    if (loadPluginSettings) {
+        try { watches = JSON.parse(pluginSettings.watches || '[]'); } catch(e) { watches = []; }
+        document.getElementById('max_arrivals').value = pluginSettings.max_arrivals || '8';
+        document.getElementById('min_minutes').value  = pluginSettings.min_minutes  || '0';
+    }
+
+    renderSavedStops();
+    renderWatchList();
+});
 </script>

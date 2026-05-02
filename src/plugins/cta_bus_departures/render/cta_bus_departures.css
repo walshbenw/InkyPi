@@ -24,7 +24,6 @@ body {
     display: flex;
     flex-direction: column;
     height: 100%;
-    gap: min(1.5dvw, 1.5dvh);
 }
 
 /* ── header bar ── */
@@ -32,59 +31,83 @@ body {
     display: flex;
     justify-content: space-between;
     align-items: baseline;
-    border-bottom: min(0.4dvw, 0.4dvh) solid #cc0000;
+    border-bottom: min(0.5dvw, 0.5dvh) solid #cc0000;
     padding-bottom: min(0.8dvw, 0.8dvh);
+    margin-bottom: min(1dvw, 1dvh);
+    flex-shrink: 0;
 }
 
 .board-title {
-    font-size: min(5dvw, 5dvh);
-    font-weight: 700;
+    font-size: min(4.5dvw, 4.5dvh);
+    font-weight: 800;
     letter-spacing: -0.02em;
+    text-transform: uppercase;
 }
 
 .updated {
-    font-size: min(2.5dvw, 2.5dvh);
-    color: #888;
+    font-size: min(2dvw, 2dvh);
+    color: #999;
+}
+
+/* ── group divider (between multiple stops) ── */
+.group-divider {
+    border: none;
+    border-top: 1px solid #e0e0e0;
+    margin: min(0.8dvw, 0.8dvh) 0;
+    flex-shrink: 0;
 }
 
 /* ── stop group ── */
 .stop-group {
     display: flex;
     flex-direction: column;
-    gap: min(0.6dvw, 0.6dvh);
     flex: 1;
+    min-height: 0;
 }
 
 .stop-header {
     display: flex;
     align-items: baseline;
     gap: min(1dvw, 1dvh);
-    margin-bottom: min(0.4dvw, 0.4dvh);
+    margin-bottom: min(0.6dvw, 0.6dvh);
+    flex-shrink: 0;
 }
 
 .stop-name {
-    font-size: min(3.5dvw, 3.5dvh);
+    font-size: min(3dvw, 3dvh);
     font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .stop-subtitle {
-    font-size: min(2.2dvw, 2.2dvh);
-    color: #888;
+    font-size: min(1.8dvw, 1.8dvh);
+    color: #999;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 /* ── arrival row ── */
 .arrival-row {
     display: flex;
     align-items: center;
-    gap: min(1.5dvw, 1.5dvh);
+    gap: min(1.2dvw, 1.2dvh);
     padding: min(0.5dvw, 0.5dvh) 0;
-    border-bottom: 1px solid #eee;
+    border-bottom: 1px solid #f0f0f0;
+    flex-shrink: 0;
+}
+
+.arrival-row:last-child {
+    border-bottom: none;
 }
 
 .arrival-row.delayed .destination {
-    opacity: 0.6;
+    opacity: 0.55;
 }
 
+/* ── route badge ── */
 .route-badge {
     display: flex;
     align-items: center;
@@ -93,12 +116,13 @@ body {
     height: min(5dvw, 5dvh);
     border-radius: 50%;
     color: #fff;
-    font-size: min(2.5dvw, 2.5dvh);
+    font-size: min(2.3dvw, 2.3dvh);
     font-weight: 800;
     flex-shrink: 0;
-    padding: 0 min(0.5dvw, 0.5dvh);
+    padding: 0 min(0.6dvw, 0.6dvh);
 }
 
+/* ── arrival info (destination + direction/route name) ── */
 .arrival-info {
     display: flex;
     flex-direction: column;
@@ -107,54 +131,67 @@ body {
 }
 
 .destination {
-    font-size: min(3dvw, 3dvh);
+    font-size: min(2.8dvw, 2.8dvh);
     font-weight: 600;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    line-height: 1.2;
 }
 
 .direction {
-    font-size: min(2dvw, 2dvh);
-    color: #888;
+    font-size: min(1.8dvw, 1.8dvh);
+    color: #999;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 1.2;
 }
 
+/* ── time column ── */
 .arrival-time {
     display: flex;
     align-items: center;
-    gap: min(0.5dvw, 0.5dvh);
+    gap: min(0.4dvw, 0.4dvh);
     flex-shrink: 0;
     text-align: right;
 }
 
 .arriving {
-    font-size: min(3dvw, 3dvh);
-    font-weight: 800;
+    font-size: min(2.8dvw, 2.8dvh);
+    font-weight: 900;
     color: #cc0000;
+    letter-spacing: 0.02em;
 }
 
 .minutes {
     font-size: min(4dvw, 4dvh);
     font-weight: 700;
+    line-height: 1;
 }
 
 .min-label {
-    font-size: min(2dvw, 2dvh);
-    color: #888;
+    font-size: min(1.8dvw, 1.8dvh);
+    color: #999;
+    align-self: flex-end;
+    padding-bottom: min(0.3dvw, 0.3dvh);
 }
 
 .delay-flag {
-    font-size: min(1.8dvw, 1.8dvh);
+    font-size: min(1.5dvw, 1.5dvh);
     font-weight: 700;
     color: #fff;
     background: #cc0000;
-    padding: 1px 4px;
+    padding: 2px 4px;
     border-radius: 3px;
+    letter-spacing: 0.04em;
 }
 
+/* ── empty state ── */
 .no-arrivals {
-    font-size: min(2.5dvw, 2.5dvh);
-    color: #aaa;
+    font-size: min(2.2dvw, 2.2dvh);
+    color: #bbb;
     text-align: center;
     padding: min(2dvw, 2dvh) 0;
+    font-style: italic;
 }

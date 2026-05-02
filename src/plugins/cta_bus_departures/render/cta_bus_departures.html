@@ -4,7 +4,7 @@
 <div class="cta-container">
     <div class="top-bar">
         <span class="board-title">Bus Departures</span>
-        <span class="updated">Updated {{ updated }}</span>
+        <span class="updated">{{ updated }}</span>
     </div>
 
     {% for group in stop_groups %}
@@ -22,7 +22,10 @@
                 </span>
                 <div class="arrival-info">
                     <span class="destination">{{ arr.destination }}</span>
-                    <span class="direction">{{ arr.direction }}</span>
+                    <span class="direction">
+                        {{- arr.direction -}}
+                        {%- if arr.route_name %} · {{ arr.route_name }}{% endif %}
+                    </span>
                 </div>
                 <span class="arrival-time">
                     {% if arr.is_due %}
@@ -38,6 +41,10 @@
             <div class="no-arrivals">No upcoming arrivals</div>
         {% endif %}
     </div>
+
+    {% if not loop.last %}
+    <div class="group-divider"></div>
+    {% endif %}
     {% endfor %}
 </div>
 {% endblock %}

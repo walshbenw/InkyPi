@@ -144,11 +144,14 @@ def _fetch_predictions(api_key, stop_id, route=None, top=10):
 
     if "error" in body:
         errors = body["error"]
-        if isinstance(errors, list) and any(
-            "No arrival times" in e.get("msg", "") for e in errors
-        ):
-            return [], None
-        msg = errors[0].get("msg", "Unknown error") if isinstance(errors, list) else str(errors)
+        if isinstance(errors, list):
+            msgs = [e.get("msg", "") for e in errors]
+            no_service_phrases = ("No arrival times", "No service scheduled", "not in service", "no service")
+            if any(any(p.lower() in m.lower() for p in no_service_phrases) for m in msgs):
+                return [], None
+            msg = msgs[0] if msgs else "Unknown error"
+        else:
+            msg = str(errors)
         raise RuntimeError(f"CTA API error: {msg}")
 
     predictions = body.get("prd", [])
@@ -210,11 +213,9 @@ class CtaBusDepartures(BasePlugin):
                 predictions, stop_name = _fetch_predictions(
                     api_key, stop_id, route=route_filter, top=max_arrivals
                 )
-            except RuntimeError:
-                raise
             except Exception as e:
-                logger.error(f"Failed to fetch predictions for stop {stop_id}: {e}")
-                raise RuntimeError(f"Could not fetch predictions for stop {stop_id}: {e}")
+                logger.warning(f"No service data for stop {stop_id}: {e}")
+                predictions, stop_name = [], None
 
             label = display_name or stop_name or f"Stop {stop_id}"
 

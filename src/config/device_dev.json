@@ -26,7 +26,8 @@
         "unsplash",
         "weather",
         "wpotd",
-        "year_progress"
+        "year_progress",
+        "cta_bus_departures"
     ],
     "playlist_config": {
         "playlists": [

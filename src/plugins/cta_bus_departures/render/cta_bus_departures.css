@@ -103,7 +103,7 @@ body {
     border-bottom: none;
 }
 
-.arrival-row.delayed .destination {
+.arrival-row.delayed .direction {
     opacity: 0.55;
 }
 
@@ -130,16 +130,16 @@ body {
     overflow: hidden;
 }
 
-.destination {
+.direction {
     font-size: min(2.8dvw, 2.8dvh);
-    font-weight: 600;
+    font-weight: 700;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
     line-height: 1.2;
 }
 
-.direction {
+.destination {
     font-size: min(1.8dvw, 1.8dvh);
     color: #999;
     white-space: nowrap;

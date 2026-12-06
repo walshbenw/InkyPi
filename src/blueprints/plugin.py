@@ -280,6 +280,19 @@ def _cta_api_key():
     return key
 
 
+@plugin_bp.route('/plugin/cta_bus_departures/routes')
+def cta_bus_routes():
+    """Proxy CTA getroutes so the API key stays server-side."""
+    try:
+        from plugins.cta_bus_departures.cta_bus_departures import _get_routes
+        return jsonify(_get_routes(_cta_api_key()))
+    except RuntimeError as e:
+        return jsonify({"error": str(e)}), 503
+    except Exception as e:
+        logger.exception("CTA routes proxy error")
+        return jsonify({"error": str(e)}), 500
+
+
 @plugin_bp.route('/plugin/cta_bus_departures/directions')
 def cta_bus_directions():
     """Proxy CTA getdirections so the API key stays server-side."""

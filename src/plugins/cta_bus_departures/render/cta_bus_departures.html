@@ -21,11 +21,8 @@
                     {{ arr.route }}
                 </span>
                 <div class="arrival-info">
+                    <span class="direction">{{ arr.direction }}</span>
                     <span class="destination">{{ arr.destination }}</span>
-                    <span class="direction">
-                        {{- arr.direction -}}
-                        {%- if arr.route_name %} · {{ arr.route_name }}{% endif %}
-                    </span>
                 </div>
                 <span class="arrival-time">
                     {% if arr.is_due %}

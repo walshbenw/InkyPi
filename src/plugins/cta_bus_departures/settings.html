@@ -377,18 +377,35 @@ function addToBoard() {
 
 // ── init ───────────────────────────────────────────────────────────────────���──
 
+function populateRoutes(routes) {
+    const routeSel = document.getElementById('add-route');
+    routes.forEach(r => {
+        const opt = document.createElement('option');
+        opt.value = r.rt;
+        opt.textContent = `${r.rt} — ${r.rtnm}`;
+        routeSel.appendChild(opt);
+    });
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     const routeSel = document.getElementById('add-route');
 
-    if (routesData.length === 0) {
-        document.getElementById('routes-notice').style.display = 'block';
+    if (routesData.length > 0) {
+        populateRoutes(routesData);
     } else {
-        routesData.forEach(r => {
-            const opt = document.createElement('option');
-            opt.value = r.rt;
-            opt.textContent = `${r.rt} — ${r.rtnm}`;
-            routeSel.appendChild(opt);
-        });
+        const notice = document.getElementById('routes-notice');
+        notice.textContent = 'Loading routes…';
+        notice.style.display = 'block';
+        fetch('/plugin/cta_bus_departures/routes')
+            .then(r => r.json())
+            .then(data => {
+                if (!Array.isArray(data)) throw new Error(data.error || 'Bad response');
+                notice.style.display = 'none';
+                populateRoutes(data);
+            })
+            .catch(err => {
+                notice.textContent = `Could not load routes: ${err.message}`;
+            });
     }
 
     if (loadPluginSettings) {

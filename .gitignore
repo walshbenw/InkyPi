@@ -172,3 +172,8 @@ mock_display_output/
 # Static Files added by install/update_vendors.sh
 /src/static/scripts/
 /src/static/styles/
+
+# Local runtime state
+devbox.lock
+src/static/images/current_image.png
+src/plugins/cta_bus_departures/data/

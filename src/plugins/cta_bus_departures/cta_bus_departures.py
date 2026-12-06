@@ -9,8 +9,10 @@ logger = logging.getLogger(__name__)
 
 CTA_BASE_URL = "https://ctabustracker.com/bustime/api/v2"
 CACHE_TTL_HOURS = 168  # 7 days
-ROUTES_CACHE_FILE = os.path.join(os.path.dirname(__file__), "routes_cache.json")
-STOPS_DB_FILE = os.path.join(os.path.dirname(__file__), "stops_db.json")
+# Runtime state (caches, saved stops, later the GTFS index). Gitignored.
+DATA_DIR = os.path.join(os.path.dirname(__file__), "data")
+ROUTES_CACHE_FILE = os.path.join(DATA_DIR, "routes_cache.json")
+STOPS_DB_FILE = os.path.join(DATA_DIR, "stops_db.json")
 
 CTA_RED = "#CC0000"
 
@@ -35,6 +37,7 @@ def _load_routes_cache():
 
 def _save_routes_cache(routes):
     try:
+        os.makedirs(DATA_DIR, exist_ok=True)
         with open(ROUTES_CACHE_FILE, "w") as f:
             json.dump(routes, f)
     except Exception as e:
@@ -82,6 +85,7 @@ def load_stops_db():
 def save_stops_db(stops):
     """Persist the stops list to disk."""
     try:
+        os.makedirs(DATA_DIR, exist_ok=True)
         with open(STOPS_DB_FILE, "w") as f:
             json.dump(stops, f, indent=2)
     except Exception as e:

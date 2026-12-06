@@ -1,4 +1,4 @@
-from flask import Blueprint, request, jsonify, current_app, render_template, send_from_directory
+from flask import Blueprint, request, jsonify, current_app, render_template, send_from_directory, redirect, url_for
 from plugins.plugin_registry import get_plugin_instance
 from utils.app_utils import resolve_path, handle_request_files, parse_form
 from refresh_task import ManualRefresh, PlaylistRefresh
@@ -46,6 +46,17 @@ def plugin_page(plugin_id):
 
             # retrieve plugin instance from the query parameters if updating existing plugin instance
             plugin_instance_name = request.args.get('instance')
+
+            # if no instance specified, redirect to the existing one if exactly one exists
+            if not plugin_instance_name:
+                all_instances = [
+                    p for playlist in playlist_manager.playlists
+                    for p in playlist.plugins
+                    if p.plugin_id == plugin_id
+                ]
+                if len(all_instances) == 1:
+                    return redirect(url_for('plugin.plugin_page', plugin_id=plugin_id, instance=all_instances[0].name))
+
             if plugin_instance_name:
                 plugin_instance = playlist_manager.find_plugin(plugin_id, plugin_instance_name)
                 if not plugin_instance:

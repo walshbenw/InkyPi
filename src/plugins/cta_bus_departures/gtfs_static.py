@@ -310,13 +310,31 @@ def get_stops(data_dir, route_id, direction):
     return [{"stpid": sid, "stpnm": name or f"Stop {sid}"} for sid, name in rows]
 
 
+def _query_in(data_dir, sql_prefix, ids):
+    """Run `sql_prefix IN (...)` in chunks under SQLite's bound-parameter limit."""
+    ids = list(dict.fromkeys(ids))
+    rows = []
+    for i in range(0, len(ids), 500):
+        chunk = ids[i:i + 500]
+        rows += _query(data_dir, f"{sql_prefix} IN ({','.join('?' * len(chunk))})", chunk)
+    return rows
+
+
+def get_trips(data_dir, trip_ids):
+    """{trip_id: {route, direction, headsign}} for the ids found. Used to label GTFS-RT
+    updates, which carry only trip/stop ids."""
+    rows = _query_in(data_dir, "SELECT trip_id, route_id, direction, headsign FROM trips WHERE trip_id",
+                     trip_ids)
+    return {tid: {"route": rt, "direction": d, "headsign": hs} for tid, rt, d, hs in rows}
+
+
 def get_trip(data_dir, trip_id):
-    """trip_id -> {route, direction, headsign}, or None. Used to label GTFS-RT updates."""
-    rows = _query(data_dir, "SELECT route_id, direction, headsign FROM trips WHERE trip_id=?", (trip_id,))
-    if not rows:
-        return None
-    rt, direction, hs = rows[0]
-    return {"route": rt, "direction": direction, "headsign": hs}
+    return get_trips(data_dir, [trip_id]).get(trip_id)
+
+
+def get_stop_names(data_dir, stop_ids):
+    """{stop_id: name} for the ids found."""
+    return dict(_query_in(data_dir, "SELECT stop_id, name FROM stops WHERE stop_id", stop_ids))
 
 
 def get_meta(data_dir):

@@ -77,27 +77,30 @@ back to `#CC0000`. Fixed along the way: `routeMap` was only filled from the page
 cache, so stops saved after a lazy route load got a blank `route_name`. CTA stop names and
 user display names are now HTML-escaped in the picker lists.
 
-### Phase 3: GTFS-Realtime predictions
-New module `gtfs_rt.py`:
-- Config in `.env`: `CTA_GTFS_RT_KEY`, `CTA_GTFS_RT_TRIPUPDATES_URL`, and
-  `CTA_GTFS_RT_KEY_MODE` (`header:<Name>` or `query:<param>`). These are configurable
-  because CTA hasn't documented them yet. Fill in defaults once the key email arrives.
-- `fetch_arrivals(stop_ids)` makes **one** request per refresh for all watches. It parses
-  with `gtfs_realtime_pb2.FeedMessage().ParseFromString(...)` (upb backend) and walks
-  `entity → trip_update → stop_time_update`. It keeps only updates whose `stop_id` is in the
-  watched set and drops canceled trips and SKIPPED stops. It looks up the headsign and
-  direction by `trip_id` in SQLite, uses `route_id` from the TripDescriptor, and computes
-  minutes from `arrival.time` (or `departure.time`) against now. Less than 1 min means `is_due`.
-  `delayed` is true when `arrival.delay` is at least 5 min (adjustable). Bus Tracker's
-  `dly` flag has no exact GTFS-RT equivalent.
-- Returns the **same normalized arrival dicts** that `generate_image` builds today (`route`,
-  `destination`, `direction`, `minutes`, `is_due`, `delayed`, `color`), so the template is
-  unchanged.
-- Refactor `generate_image` around a small provider choice (new setting `data_source`:
-  `auto` | `gtfs` | `bustracker`). `auto` tries GTFS-RT and falls back to the existing
-  `_fetch_predictions` (Bus Tracker) on error or a missing key, and logs which one it used.
-- Measure the feed size and decode cost. If peak RSS on the Zero is too high, keep the raw
-  bytes and decode on a background refresh with a short TTL cache.
+### Phase 3: GTFS-Realtime predictions 🧪 against fakes only (2026-12-06, 27 new tests, 85 total)
+As built: `gtfs_rt.py` has three parts:
+- `RtConfig.from_env` reads `CTA_GTFS_RT_TRIPUPDATES_URL`, `CTA_GTFS_RT_KEY` and
+  `CTA_GTFS_RT_KEY_MODE` (`query:key` by default, or `header:<Name>`).
+- `fetch_feed` makes one request per refresh. Its error messages never contain the URL
+  or key. It's capped at 32 MB.
+- `extract_stop_times` drops cancelled/deleted trips, SKIPPED/NO_DATA stops, delay-only
+  updates, buses that left more than 30 s ago, and feeds more than 10 min old.
+  `build_arrivals` then labels the rest via the new batch lookups
+  `gtfs_static.get_trips`/`get_stop_names`: under 60 s is DUE, and 5 min or more behind
+  schedule is "delayed".
+
+`generate_image` now collects arrivals through `_collect_arrivals`, with a new
+`data_source` setting:
+- `auto`: GTFS-RT, falling back to Bus Tracker. The display shows "· BT" after the time
+  when that happens with RT configured.
+- `gtfs`: raises instead of falling back.
+- `bustracker`.
+
+After collecting, one shared path applies the route, direction and min-minutes filters.
+Bus Tracker parsing moved to `_bustracker_arrival`. Deps are pinned:
+`gtfs-realtime-bindings==3.0.0` and `protobuf==7.36.2` (upb backend). On a synthetic
+2.1 MB, CTA-scale feed (1,800 trips × 40 stops), extraction takes 73 ms on the dev box.
+**Not yet run against CTA's real feed** (key pending).
 
 ### Phase 4: Tests, docs, deploy
 - `tests/plugins/test_cta_gtfs_static.py`: a tiny synthetic GTFS zip fixture (2 routes, a

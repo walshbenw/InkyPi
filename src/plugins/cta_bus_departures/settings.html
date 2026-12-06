@@ -110,6 +110,18 @@
 </div>
 
 <div class="form-group">
+    <label for="data_source" class="form-label">Arrival data</label>
+    <select id="data_source" name="data_source" class="form-input">
+        <option value="auto" selected>Automatic (GTFS-Realtime, Bus Tracker if unavailable)</option>
+        <option value="gtfs">GTFS-Realtime only</option>
+        <option value="bustracker">Bus Tracker only</option>
+    </select>
+    <div class="cta-notice" style="margin-top:4px;">
+        "BT" next to the time on the display means Automatic fell back to Bus Tracker.
+    </div>
+</div>
+
+<div class="form-group">
     <label for="min_minutes" class="form-label">Hide arrivals sooner than</label>
     <select id="min_minutes" name="min_minutes" class="form-input">
         <option value="0" selected>Show all</option>
@@ -432,6 +444,7 @@ document.addEventListener('DOMContentLoaded', () => {
         try { watches = JSON.parse(pluginSettings.watches || '[]'); } catch(e) { watches = []; }
         document.getElementById('max_arrivals').value = pluginSettings.max_arrivals || '8';
         document.getElementById('min_minutes').value  = pluginSettings.min_minutes  || '0';
+        document.getElementById('data_source').value  = pluginSettings.data_source  || 'auto';
     }
 
     renderSavedStops();

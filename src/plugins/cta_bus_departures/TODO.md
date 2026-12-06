@@ -20,6 +20,18 @@
 - [ ] GTFS colours: most routes are grey `#99999C`. If badges look too samey on the
       e-ink panel, revisit after deploy.
 
+## Smaller issues found in phase 3
+- [ ] When the key arrives, check the real feed: is `stop_id` set on stop_time_updates, or
+      only `stop_sequence`? (We'd need stop_times to map it, see TODO in `gtfs_rt.py`.) Do
+      `trip_id`s match static `trips.txt`? Are times absolute (`time`) or `delay` only?
+      Also record feed size and decode time.
+- [ ] `CTA_GTFS_RT_KEY_MODE` defaults to `query:key` as a guess. Set it from CTA's email.
+- [ ] protobuf 7.36.2 has a native wheel only for **64-bit** Pi OS (aarch64). On 32-bit
+      (armv7) pip installs the pure-Python fallback, which is much slower. Check the Pi's OS
+      in Phase 4 (`uname -m`).
+- [ ] "Delayed" means 5 min or more behind schedule (`DELAYED_SECONDS`). Bus Tracker's
+      `dly` flag meant something vaguer. Tune it after watching real data.
+
 ## Follow-ups
 - [ ] Bus Tracker fallback still uses the v2 base URL; v3 docs are current (2025-04).
       Bump `CTA_BASE_URL` when touching the fallback path.

@@ -94,3 +94,30 @@ Required for the Image Album plugin for the Immich Provider
     ```
     IMMICH_KEY=your-key
     ```
+## CTA Keys
+
+Used by the CTA Bus Departures plugin. The stop picker needs no key, because it uses
+CTA's public schedule file. Arrival predictions need at least one of these:
+
+**GTFS-Realtime (preferred)**
+- Request a free key at https://www.transitchicago.com/developers/gtfsrealtimeapply/
+- CTA's reply includes the TripUpdates feed URL and says how to send the key
+- Store them in the .env file:
+    ```
+    CTA_GTFS_RT_TRIPUPDATES_URL=feed-url-from-cta
+    CTA_GTFS_RT_KEY=your-key
+    # How the key is sent. Default is a query parameter named "key".
+    # Use header:<Header-Name> if CTA asks for a header instead.
+    CTA_GTFS_RT_KEY_MODE=query:key
+    ```
+
+**Bus Tracker (fallback)**
+- Create a Bus Tracker account at https://www.transitchicago.com/developers/bustracker/
+  and request a Developer API key under My Account
+- Store it in the .env file with the key `CTA_BUS_API_KEY`
+    ```
+    CTA_BUS_API_KEY=your-key
+    ```
+
+The plugin's "Arrival data" setting picks the source. Automatic uses GTFS-Realtime when it's
+set up and working, and falls back to Bus Tracker otherwise ("BT" appears next to the time).

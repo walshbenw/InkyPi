@@ -1,10 +1,11 @@
 from plugins.base_plugin.base_plugin import BasePlugin
-from plugins.cta_bus_departures import gtfs_static
+from plugins.cta_bus_departures import gtfs_rt, gtfs_static
 from datetime import datetime
 import requests
 import logging
 import json
 import os
+import time
 
 logger = logging.getLogger(__name__)
 
@@ -111,6 +112,103 @@ def _fetch_predictions(api_key, stop_id, route=None, top=10):
     return predictions, stop_name
 
 
+# ── arrival sources ───────────────────────────────────────────────────────────
+# Each returns one (arrivals, stop_name) per watch, with arrivals in the shape the
+# template renders. Filtering, sorting and trimming happen in generate_image.
+
+def _bustracker_arrival(prd, route_index):
+    countdown = prd.get("prdctdn", "")
+    is_due = countdown == "DUE"
+    if not is_due and not countdown.isdigit():
+        return None
+    rt = prd.get("rt", "?")
+    route_info = route_index.get(rt, {})
+    return {
+        "route": rt,
+        "route_name": route_info.get("rtnm", ""),
+        "destination": prd.get("des", ""),
+        "direction": prd.get("rtdir", ""),
+        "minutes": 0 if is_due else int(countdown),
+        "is_due": is_due,
+        "delayed": bool(prd.get("dly", False)),
+        "color": route_info.get("rtclr", CTA_RED),
+    }
+
+
+def _arrivals_bustracker(api_key, watches, route_index, top):
+    """One Bus Tracker call per watch. A failing stop shows as empty, not an error."""
+    results = []
+    for w in watches:
+        stop_id = w["stop_id"].strip()
+        route_filter = (w.get("route_filter") or "").strip() or None
+        try:
+            predictions, stop_name = _fetch_predictions(api_key, stop_id, route=route_filter, top=top)
+        except Exception as e:
+            logger.warning(f"No service data for stop {stop_id}: {e}")
+            predictions, stop_name = [], None
+        arrivals = [a for a in (_bustracker_arrival(p, route_index) for p in predictions) if a]
+        results.append((arrivals, stop_name))
+    return results
+
+
+def _arrivals_gtfs(cfg, watches, route_index):
+    """One GTFS-RT request for every watch. Raises if the feed or index is unusable,
+    so the caller can fall back."""
+    if cfg is None:
+        raise gtfs_rt.RtNotConfigured(f"{gtfs_rt.ENV_URL} not set")
+    if not gtfs_static.index_ready(DATA_DIR):
+        raise gtfs_static.IndexNotReady("CTA schedule index not built yet")
+
+    stop_ids = {w["stop_id"].strip() for w in watches}
+    feed = gtfs_rt.fetch_feed(cfg)
+    stop_times = gtfs_rt.extract_stop_times(feed, stop_ids, time.time())
+    del feed
+    trips = gtfs_static.get_trips(DATA_DIR, [st["trip_id"] for st in stop_times])
+    names = gtfs_static.get_stop_names(DATA_DIR, stop_ids)
+    by_stop = gtfs_rt.build_arrivals(stop_times, trips, route_index, CTA_RED)
+
+    results = []
+    for w in watches:
+        sid = w["stop_id"].strip()
+        # Copy per watch: two watches on the same stop must not share filtered lists.
+        results.append((list(by_stop.get(sid, [])), names.get(sid)))
+    return results
+
+
+def _rt_configured(load_env_key):
+    return bool((load_env_key(gtfs_rt.ENV_URL) or "").strip())
+
+
+def _collect_arrivals(watches, source, load_env_key, route_index, top):
+    """Pick the data source. Returns (results, source_used).
+
+    auto:       GTFS-RT, falling back to Bus Tracker if RT is unset or failing.
+    gtfs:       GTFS-RT only; a failure raises (InkyPi keeps the previous image).
+    bustracker: Bus Tracker only.
+    """
+    if source in ("auto", "gtfs"):
+        try:
+            cfg = gtfs_rt.RtConfig.from_env(load_env_key)
+            results = _arrivals_gtfs(cfg, watches, route_index)
+            logger.info("CTA arrivals from GTFS-RT")
+            return results, "gtfs"
+        except Exception as e:
+            if source == "gtfs":
+                raise RuntimeError(f"CTA GTFS-RT unavailable: {e}") from None
+            if _rt_configured(load_env_key):
+                logger.warning(f"GTFS-RT failed, falling back to Bus Tracker: {e}")
+            else:
+                logger.debug("GTFS-RT not set up; using Bus Tracker")
+
+    api_key = load_env_key("CTA_BUS_API_KEY")
+    if not api_key:
+        raise RuntimeError(
+            "No CTA data source available. Set CTA_GTFS_RT_TRIPUPDATES_URL and "
+            "CTA_GTFS_RT_KEY, or CTA_BUS_API_KEY, in InkyPi's .env."
+        )
+    return _arrivals_bustracker(api_key, watches, route_index, top), "bustracker"
+
+
 def _routes_or_empty():
     try:
         return gtfs_static.get_routes(DATA_DIR)
@@ -134,24 +232,18 @@ class CtaBusDepartures(BasePlugin):
 
     def generate_image(self, settings, device_config):
         gtfs_static.ensure_index_async(DATA_DIR)
-        api_key = device_config.load_env_key("CTA_BUS_API_KEY")
-        if not api_key:
-            raise RuntimeError(
-                "CTA Bus Tracker API key not found. "
-                "Add CTA_BUS_API_KEY to your InkyPi environment settings."
-            )
 
-        watches_json = settings.get("watches", "[]")
         try:
-            watches = json.loads(watches_json)
+            watches = json.loads(settings.get("watches", "[]"))
         except (json.JSONDecodeError, TypeError):
             watches = []
-
+        watches = [w for w in watches if (w.get("stop_id") or "").strip()]
         if not watches:
             raise RuntimeError("Add at least one stop to your board.")
 
         max_arrivals = int(settings.get("max_arrivals", 8))
         min_minutes = int(settings.get("min_minutes", 0))
+        source = settings.get("data_source", "auto")
 
         now = datetime.now()
         updated = now.strftime("%-I:%M %p")
@@ -160,68 +252,39 @@ class CtaBusDepartures(BasePlugin):
         # finishes; arrivals still render, with the default colour.
         route_index = {r["rt"]: r for r in _routes_or_empty()}
 
+        results, used = _collect_arrivals(
+            watches, source, device_config.load_env_key, route_index, max_arrivals
+        )
+        # Show on the panel when `auto` had to fall back, so a dead RT feed is noticed.
+        if source == "auto" and used == "bustracker" and _rt_configured(device_config.load_env_key):
+            updated += " · BT"
+
         stop_groups = []
         per_group = max(1, max_arrivals // len(watches))
 
-        for watch in watches:
-            stop_id = watch.get("stop_id", "").strip()
-            route_filter = watch.get("route_filter", "").strip() or None
-            direction_filter = watch.get("direction_filter", "").strip() or None
-            display_name = watch.get("display_name", "").strip()
+        for watch, (arrivals, stop_name) in zip(watches, results):
+            stop_id = watch["stop_id"].strip()
+            route_filter = (watch.get("route_filter") or "").strip() or None
+            direction_filter = (watch.get("direction_filter") or "").strip() or None
+            display_name = (watch.get("display_name") or "").strip()
 
-            if not stop_id:
-                continue
-
-            try:
-                predictions, stop_name = _fetch_predictions(
-                    api_key, stop_id, route=route_filter, top=max_arrivals
-                )
-            except Exception as e:
-                logger.warning(f"No service data for stop {stop_id}: {e}")
-                predictions, stop_name = [], None
-
-            label = display_name or stop_name or f"Stop {stop_id}"
-
-            arrivals = []
-            for prd in predictions:
-                if direction_filter and prd.get("rtdir", "") != direction_filter:
-                    continue
-
-                countdown = prd.get("prdctdn", "")
-                is_due = countdown == "DUE"
-                minutes = 0 if is_due else int(countdown) if countdown.isdigit() else None
-                if minutes is None:
-                    continue
-                if minutes < min_minutes:
-                    continue
-
-                rt = prd.get("rt", "?")
-                route_info = route_index.get(rt, {})
-                arrivals.append({
-                    "route": rt,
-                    "route_name": route_info.get("rtnm", ""),
-                    "destination": prd.get("des", ""),
-                    "direction": prd.get("rtdir", ""),
-                    "minutes": minutes,
-                    "is_due": is_due,
-                    "delayed": prd.get("dly", False),
-                    "color": route_info.get("rtclr", CTA_RED),
-                })
-
+            arrivals = [
+                a for a in arrivals
+                if (not route_filter or a["route"] == route_filter)
+                and (not direction_filter or a["direction"] == direction_filter)
+                and a["minutes"] >= min_minutes
+            ]
             arrivals.sort(key=lambda a: a["minutes"])
 
             subtitle_parts = [f"Stop #{stop_id}"]
             if route_filter:
-                route_info = route_index.get(route_filter, {})
-                route_name = route_info.get("rtnm", "")
-                subtitle_parts.append(
-                    f"Rt {route_filter} {route_name}".strip() if route_name else f"Rt {route_filter}"
-                )
+                route_name = route_index.get(route_filter, {}).get("rtnm", "")
+                subtitle_parts.append(f"Rt {route_filter} {route_name}".strip())
             if direction_filter:
                 subtitle_parts.append(direction_filter)
 
             stop_groups.append({
-                "name": label,
+                "name": display_name or stop_name or f"Stop {stop_id}",
                 "subtitle": " · ".join(subtitle_parts),
                 "arrivals": arrivals[:per_group],
             })

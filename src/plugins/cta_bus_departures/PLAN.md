@@ -47,29 +47,22 @@ Decisions (Ben, 2026-12-06):
 - Create `src/plugins/cta_bus_departures/PLAN.md` (this plan) and `TODO.md`. Keeping them in
   the plugin folder keeps them out of upstream's root.
 
-### Phase 1: Static GTFS index (no RT key needed, can start now)
-New module `src/plugins/cta_bus_departures/gtfs_static.py`:
-- `ensure_index(data_dir)`: conditional GET (`If-Modified-Since`) of the CTA zip. The
-  exact URL is confirmed under `transitchicago.com/downloads/sch_data/`. Stream it to
-  `data/google_transit.zip.part`, then rename. Skip the download if it hasn't changed and
-  check at most once every 24 h.
-- `build_index(zip_path, db_path)`: read members with `zipfile` + `csv` row by row and write
-  `data/gtfs.sqlite.tmp`, then rename it atomically:
-  - `routes` (only `route_type=3`): route_id, short/long name, color.
-  - `trips`: trip_id → route_id, direction_id, headsign, plus CTA's direction text if the
-    zip has a `direction` column (check this; otherwise derive it from the headsign).
-  - `stops`: stop_id, name.
-  - `route_dir_stops`: distinct (route_id, direction, stop_id, min stop_sequence). Built by
-    streaming `stop_times.txt` and keeping rows for **one representative trip per
-    (route, direction, shape_id)**, which skips most rows cheaply.
-  - `meta`: feed Last-Modified and build time.
-  - Delete the zip after a successful build.
-- Build runs in a **background thread with a file lock**, triggered from settings-page
-  load or `generate_image` when stale. `generate_image` never blocks on it.
-- **Verify the ID compatibility assumption.** GTFS bus `stop_id` and `route_id` should
-  equal Bus Tracker `stpid` and `rt` (for example stop 14791, route 22). If they do, saved
-  stops and existing watches keep working unchanged. If not, add a mapping and a one-time
-  migration.
+### Phase 1: Static GTFS index 🧪 (tested 2026-12-06, 23 new tests, 48 total)
+As built: `gtfs_static.py` downloads `https://www.transitchicago.com/downloads/sch_data/google_transit.zip`
+(~51 MB) at most once every 24 h with `If-Modified-Since`, backs off 1 h after a failure, and
+streams it into `data/gtfs.sqlite` (~4 MB). Tables are `routes` (bus only), `stops` (only
+stops served by bus), `trips` (trip → route, direction, headsign) and `route_dir_stops`. The
+build writes `.tmp` and then renames, so a failed build or download keeps the old index, and
+the zip is deleted afterwards. The plugin triggers `ensure_index_async()` from both the
+settings page and `generate_image`. It's a daemon thread with an in-process lock, never
+blocking a render (single process, so no file lock is needed). Query helpers `get_routes`,
+`get_directions` and `get_stops` return Bus Tracker's JSON shapes for Phase 2, and
+`get_trip` is there for Phase 3.
+Real-feed findings: directions are "North/South/East/West" (normalised to "…bound"). There's no
+trip_headsign: the destination is the first non-blank `stop_headsign`. `stop_times` isn't
+grouped by trip. **IDs match Bus Tracker**: all 8 saved stops resolve on their
+route/direction. On the dev box the build takes 6.6 s at 62 MB peak RSS. Pi Zero numbers
+are still to be measured (Phase 4).
 
 ### Phase 2: Settings picker on static GTFS
 - Change the `/routes`, `/directions` and `/stops` handlers in `src/blueprints/plugin.py`

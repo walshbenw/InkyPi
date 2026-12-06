@@ -1,4 +1,5 @@
 from plugins.base_plugin.base_plugin import BasePlugin
+from plugins.cta_bus_departures import gtfs_static
 from datetime import datetime
 import requests
 import logging
@@ -170,12 +171,15 @@ class CtaBusDepartures(BasePlugin):
     def generate_settings_template(self):
         template_params = super().generate_settings_template()
         template_params["style_settings"] = True
+        # Refresh the static GTFS index in the background (no-op if checked today).
+        gtfs_static.ensure_index_async(DATA_DIR)
         # Both populated from on-disk cache/db — empty on very first run
         template_params["routes_json"] = json.dumps(_load_routes_cache() or [])
         template_params["stops_db_json"] = json.dumps(load_stops_db())
         return template_params
 
     def generate_image(self, settings, device_config):
+        gtfs_static.ensure_index_async(DATA_DIR)
         api_key = device_config.load_env_key("CTA_BUS_API_KEY")
         if not api_key:
             raise RuntimeError(

@@ -23,6 +23,18 @@ the plugin folder to keep them out of upstream's root.
 - Rebuild the index now: `cd src && ../.venv/bin/python -c "from plugins.cta_bus_departures import gtfs_static as g, cta_bus_departures as c; print(g.ensure_index(c.DATA_DIR))"`
   (to force it, delete `data/gtfs.sqlite` first).
 
+## Deploy to the Pi (run on the Pi)
+The repo is wherever `/usr/local/inkypi/src` symlinks to. The service runs as root, under
+`MemoryMax=200M` and `CPUQuota=40%`. Keys go in via the web UI's `/api-keys` page.
+```bash
+REPO="$(dirname "$(readlink -f /usr/local/inkypi/src)")" && cd "$REPO"
+git fetch walshbenw feature/plugin-ctabus && git switch -C feature/plugin-ctabus walshbenw/feature/plugin-ctabus
+sudo bash install/update.sh      # pip installs requirements and restarts the service
+```
+Roll back: `git switch main && sudo bash install/update.sh`. `data/` (saved stops, index)
+is gitignored, so it survives switching branches but isn't deployed: copy `stops_db.json`
+over yourself.
+
 ## Gotchas
 - Keys live in `.env` and are documented in `docs/api_keys.md` ("CTA Keys"):
   `CTA_GTFS_RT_TRIPUPDATES_URL`, `CTA_GTFS_RT_KEY`, `CTA_GTFS_RT_KEY_MODE`, and

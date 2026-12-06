@@ -32,6 +32,13 @@
 - [ ] "Delayed" means 5 min or more behind schedule (`DELAYED_SECONDS`). Bus Tracker's
       `dly` flag meant something vaguer. Tune it after watching real data.
 
+## Smaller issues found in phase 4
+- [ ] The index build runs inside the service (`MemoryMax=200M`, `CPUQuota=40%`), so its
+      ~60 MB peak adds to InkyPi's own usage, and it might coincide with a render. Measure
+      on the Pi. If it's tight, run the build in a subprocess or at a quiet hour.
+- [ ] Pushing failed from Fedora: there are no GitHub credentials (HTTPS rejected, no SSH
+      key on GitHub, `gh` not installed).
+
 ## Follow-ups
 - [ ] Bus Tracker fallback still uses the v2 base URL; v3 docs are current (2025-04).
       Bump `CTA_BASE_URL` when touching the fallback path.

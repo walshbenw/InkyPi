@@ -5,7 +5,6 @@ from refresh_task import ManualRefresh, PlaylistRefresh
 import json
 import os
 import logging
-import requests
 
 logger = logging.getLogger(__name__)
 plugin_bp = Blueprint("plugin", __name__)
@@ -270,74 +269,49 @@ def update_now():
     return jsonify({"success": True, "message": "Display updated"}), 200
 
 
-# ── CTA Bus Departures proxy endpoints ────────────────────────────────────────
+# ── CTA Bus Departures endpoints (static GTFS lookups, saved stops) ────────────────────────────────────────
 
-def _cta_api_key():
-    device_config = current_app.config['DEVICE_CONFIG']
-    key = device_config.load_env_key("CTA_BUS_API_KEY")
-    if not key:
-        raise RuntimeError("CTA_BUS_API_KEY not configured")
-    return key
+def _cta_gtfs_lookup(fn, *args):
+    """Run a static-GTFS query. While the first index build is still running, answer
+    503 with a message the settings page shows while it polls."""
+    from plugins.cta_bus_departures import gtfs_static
+    from plugins.cta_bus_departures.cta_bus_departures import DATA_DIR
+    try:
+        return jsonify(fn(DATA_DIR, *args))
+    except gtfs_static.IndexNotReady as e:
+        gtfs_static.ensure_index_async(DATA_DIR)
+        return jsonify({"error": str(e), "building": True}), 503
+    except Exception as e:
+        logger.exception("CTA GTFS lookup error")
+        return jsonify({"error": str(e)}), 500
 
 
 @plugin_bp.route('/plugin/cta_bus_departures/routes')
 def cta_bus_routes():
-    """Proxy CTA getroutes so the API key stays server-side."""
-    try:
-        from plugins.cta_bus_departures.cta_bus_departures import _get_routes
-        return jsonify(_get_routes(_cta_api_key()))
-    except RuntimeError as e:
-        return jsonify({"error": str(e)}), 503
-    except Exception as e:
-        logger.exception("CTA routes proxy error")
-        return jsonify({"error": str(e)}), 500
+    """Bus routes from the static GTFS index (no API key needed)."""
+    from plugins.cta_bus_departures import gtfs_static
+    return _cta_gtfs_lookup(gtfs_static.get_routes)
 
 
 @plugin_bp.route('/plugin/cta_bus_departures/directions')
 def cta_bus_directions():
-    """Proxy CTA getdirections so the API key stays server-side."""
+    """Directions served by a route, from the static GTFS index."""
     rt = request.args.get('rt', '').strip()
     if not rt:
         return jsonify({"error": "rt parameter required"}), 400
-    try:
-        from plugins.cta_bus_departures.cta_bus_departures import CTA_BASE_URL
-        resp = requests.get(
-            f"{CTA_BASE_URL}/getdirections",
-            params={"key": _cta_api_key(), "rt": rt, "format": "json"},
-            timeout=15,
-        )
-        resp.raise_for_status()
-        dirs = resp.json().get("bustime-response", {}).get("directions", [])
-        return jsonify([d["dir"] for d in dirs])
-    except RuntimeError as e:
-        return jsonify({"error": str(e)}), 503
-    except Exception as e:
-        logger.exception("CTA directions proxy error")
-        return jsonify({"error": str(e)}), 500
+    from plugins.cta_bus_departures import gtfs_static
+    return _cta_gtfs_lookup(gtfs_static.get_directions, rt)
 
 
 @plugin_bp.route('/plugin/cta_bus_departures/stops')
 def cta_bus_stops():
-    """Proxy CTA getstops so the API key stays server-side."""
+    """Stops on a route/direction in travel order, from the static GTFS index."""
     rt = request.args.get('rt', '').strip()
     direction = request.args.get('dir', '').strip()
     if not rt or not direction:
         return jsonify({"error": "rt and dir parameters required"}), 400
-    try:
-        from plugins.cta_bus_departures.cta_bus_departures import CTA_BASE_URL
-        resp = requests.get(
-            f"{CTA_BASE_URL}/getstops",
-            params={"key": _cta_api_key(), "rt": rt, "dir": direction, "format": "json"},
-            timeout=15,
-        )
-        resp.raise_for_status()
-        stops = resp.json().get("bustime-response", {}).get("stops", [])
-        return jsonify(stops)
-    except RuntimeError as e:
-        return jsonify({"error": str(e)}), 503
-    except Exception as e:
-        logger.exception("CTA stops proxy error")
-        return jsonify({"error": str(e)}), 500
+    from plugins.cta_bus_departures import gtfs_static
+    return _cta_gtfs_lookup(gtfs_static.get_stops, rt, direction)
 
 
 @plugin_bp.route('/plugin/cta_bus_departures/saved_stops', methods=['GET'])

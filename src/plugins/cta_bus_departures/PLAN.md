@@ -47,61 +47,60 @@ Decisions (Ben, 2026-12-06):
 - Create `src/plugins/cta_bus_departures/PLAN.md` (this plan) and `TODO.md`. Keeping them in
   the plugin folder keeps them out of upstream's root.
 
-### Phase 1: Static GTFS index (no RT key needed, can start now)
-New module `src/plugins/cta_bus_departures/gtfs_static.py`:
-- `ensure_index(data_dir)`: conditional GET (`If-Modified-Since`) of the CTA zip. The
-  exact URL is confirmed under `transitchicago.com/downloads/sch_data/`. Stream it to
-  `data/google_transit.zip.part`, then rename. Skip the download if it hasn't changed and
-  check at most once every 24 h.
-- `build_index(zip_path, db_path)`: read members with `zipfile` + `csv` row by row and write
-  `data/gtfs.sqlite.tmp`, then rename it atomically:
-  - `routes` (only `route_type=3`): route_id, short/long name, color.
-  - `trips`: trip_id → route_id, direction_id, headsign, plus CTA's direction text if the
-    zip has a `direction` column (check this; otherwise derive it from the headsign).
-  - `stops`: stop_id, name.
-  - `route_dir_stops`: distinct (route_id, direction, stop_id, min stop_sequence). Built by
-    streaming `stop_times.txt` and keeping rows for **one representative trip per
-    (route, direction, shape_id)**, which skips most rows cheaply.
-  - `meta`: feed Last-Modified and build time.
-  - Delete the zip after a successful build.
-- Build runs in a **background thread with a file lock**, triggered from settings-page
-  load or `generate_image` when stale. `generate_image` never blocks on it.
-- **Verify the ID compatibility assumption.** GTFS bus `stop_id` and `route_id` should
-  equal Bus Tracker `stpid` and `rt` (for example stop 14791, route 22). If they do, saved
-  stops and existing watches keep working unchanged. If not, add a mapping and a one-time
-  migration.
+### Phase 1: Static GTFS index 🧪 (tested 2026-12-06, 23 new tests, 48 total)
+As built: `gtfs_static.py` downloads `https://www.transitchicago.com/downloads/sch_data/google_transit.zip`
+(~51 MB) at most once every 24 h with `If-Modified-Since`, backs off 1 h after a failure, and
+streams it into `data/gtfs.sqlite` (~4 MB). Tables are `routes` (bus only), `stops` (only
+stops served by bus), `trips` (trip → route, direction, headsign) and `route_dir_stops`. The
+build writes `.tmp` and then renames, so a failed build or download keeps the old index, and
+the zip is deleted afterwards. The plugin triggers `ensure_index_async()` from both the
+settings page and `generate_image`. It's a daemon thread with an in-process lock, never
+blocking a render (single process, so no file lock is needed). Query helpers `get_routes`,
+`get_directions` and `get_stops` return Bus Tracker's JSON shapes for Phase 2, and
+`get_trip` is there for Phase 3.
+Real-feed findings: directions are "North/South/East/West" (normalised to "…bound"). There's no
+trip_headsign: the destination is the first non-blank `stop_headsign`. `stop_times` isn't
+grouped by trip. **IDs match Bus Tracker**: all 8 saved stops resolve on their
+route/direction. On the dev box the build takes 6.6 s at 62 MB peak RSS. Pi Zero numbers
+are still to be measured (Phase 4).
 
-### Phase 2: Settings picker on static GTFS
-- Change the `/routes`, `/directions` and `/stops` handlers in `src/blueprints/plugin.py`
-  to read from SQLite through helper functions in `gtfs_static.py`. They keep the same JSON
-  shapes the existing `settings.html` JS expects (`rt/rtnm/rtclr`, direction strings,
-  `stpid/stpnm`), so the frontend barely changes. The picker no longer needs any API key.
-- While the index is building, return 503 with "Building CTA schedule data…". The existing
-  `routes-notice` path already shows that text.
-- Drop `routes_cache.json` and `_fetch_routes`/`_get_routes`. Route colors come from
-  `routes.txt`.
+### Phase 2: Settings picker on static GTFS 🧪 (tested 2026-12-06, 10 new tests, 58 total)
+As built: `/plugin/cta_bus_departures/{routes,directions,stops}` in `src/blueprints/plugin.py`
+read the SQLite index through a shared `_cta_gtfs_lookup()` and keep Bus Tracker's JSON
+shapes, so the picker needs **no API key**. While the first index build is running they
+return `503 {"error": "Building CTA schedule data…", "building": true}` and kick the build.
+`settings.html` polls `/routes` every 5 s (up to 5 min) and shows that message. The old
+`_cta_api_key()`, the `requests` import in `plugin.py`, `routes_cache.json` and
+`_fetch_routes`/`_get_routes` are gone. Display badges take names and **GTFS colours**
+(Ben's call) from the index via `_routes_or_empty()`. Before the first build they fall
+back to `#CC0000`. Fixed along the way: `routeMap` was only filled from the page-load
+cache, so stops saved after a lazy route load got a blank `route_name`. CTA stop names and
+user display names are now HTML-escaped in the picker lists.
 
-### Phase 3: GTFS-Realtime predictions
-New module `gtfs_rt.py`:
-- Config in `.env`: `CTA_GTFS_RT_KEY`, `CTA_GTFS_RT_TRIPUPDATES_URL`, and
-  `CTA_GTFS_RT_KEY_MODE` (`header:<Name>` or `query:<param>`). These are configurable
-  because CTA hasn't documented them yet. Fill in defaults once the key email arrives.
-- `fetch_arrivals(stop_ids)` makes **one** request per refresh for all watches. It parses
-  with `gtfs_realtime_pb2.FeedMessage().ParseFromString(...)` (upb backend) and walks
-  `entity → trip_update → stop_time_update`. It keeps only updates whose `stop_id` is in the
-  watched set and drops canceled trips and SKIPPED stops. It looks up the headsign and
-  direction by `trip_id` in SQLite, uses `route_id` from the TripDescriptor, and computes
-  minutes from `arrival.time` (or `departure.time`) against now. Less than 1 min means `is_due`.
-  `delayed` is true when `arrival.delay` is at least 5 min (adjustable). Bus Tracker's
-  `dly` flag has no exact GTFS-RT equivalent.
-- Returns the **same normalized arrival dicts** that `generate_image` builds today (`route`,
-  `destination`, `direction`, `minutes`, `is_due`, `delayed`, `color`), so the template is
-  unchanged.
-- Refactor `generate_image` around a small provider choice (new setting `data_source`:
-  `auto` | `gtfs` | `bustracker`). `auto` tries GTFS-RT and falls back to the existing
-  `_fetch_predictions` (Bus Tracker) on error or a missing key, and logs which one it used.
-- Measure the feed size and decode cost. If peak RSS on the Zero is too high, keep the raw
-  bytes and decode on a background refresh with a short TTL cache.
+### Phase 3: GTFS-Realtime predictions 🧪 against fakes only (2026-12-06, 27 new tests, 85 total)
+As built: `gtfs_rt.py` has three parts:
+- `RtConfig.from_env` reads `CTA_GTFS_RT_TRIPUPDATES_URL`, `CTA_GTFS_RT_KEY` and
+  `CTA_GTFS_RT_KEY_MODE` (`query:key` by default, or `header:<Name>`).
+- `fetch_feed` makes one request per refresh. Its error messages never contain the URL
+  or key. It's capped at 32 MB.
+- `extract_stop_times` drops cancelled/deleted trips, SKIPPED/NO_DATA stops, delay-only
+  updates, buses that left more than 30 s ago, and feeds more than 10 min old.
+  `build_arrivals` then labels the rest via the new batch lookups
+  `gtfs_static.get_trips`/`get_stop_names`: under 60 s is DUE, and 5 min or more behind
+  schedule is "delayed".
+
+`generate_image` now collects arrivals through `_collect_arrivals`, with a new
+`data_source` setting:
+- `auto`: GTFS-RT, falling back to Bus Tracker. The display shows "· BT" after the time
+  when that happens with RT configured.
+- `gtfs`: raises instead of falling back.
+- `bustracker`.
+
+After collecting, one shared path applies the route, direction and min-minutes filters.
+Bus Tracker parsing moved to `_bustracker_arrival`. Deps are pinned:
+`gtfs-realtime-bindings==3.0.0` and `protobuf==7.36.2` (upb backend). On a synthetic
+2.1 MB, CTA-scale feed (1,800 trips × 40 stops), extraction takes 73 ms on the dev box.
+**Not yet run against CTA's real feed** (key pending).
 
 ### Phase 4: Tests, docs, deploy
 - `tests/plugins/test_cta_gtfs_static.py`: a tiny synthetic GTFS zip fixture (2 routes, a

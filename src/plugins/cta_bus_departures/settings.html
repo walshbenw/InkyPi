@@ -57,7 +57,7 @@
                 <option value="">— select a route —</option>
             </select>
             <div id="routes-notice" class="cta-notice" style="display:none; margin-top:4px;">
-                Run the plugin once to populate the route list.
+                Loading routes…
             </div>
         </div>
 
@@ -110,6 +110,18 @@
 </div>
 
 <div class="form-group">
+    <label for="data_source" class="form-label">Arrival data</label>
+    <select id="data_source" name="data_source" class="form-input">
+        <option value="auto" selected>Automatic (GTFS-Realtime, Bus Tracker if unavailable)</option>
+        <option value="gtfs">GTFS-Realtime only</option>
+        <option value="bustracker">Bus Tracker only</option>
+    </select>
+    <div class="cta-notice" style="margin-top:4px;">
+        "BT" next to the time on the display means Automatic fell back to Bus Tracker.
+    </div>
+</div>
+
+<div class="form-group">
     <label for="min_minutes" class="form-label">Hide arrivals sooner than</label>
     <select id="min_minutes" name="min_minutes" class="form-input">
         <option value="0" selected>Show all</option>
@@ -123,11 +135,17 @@
 
 <script>
 const routesData  = {{ routes_json | safe }};
-const routeMap    = Object.fromEntries(routesData.map(r => [r.rt, r]));
+const routeMap    = {};   // rt -> route; filled by populateRoutes()
 let savedStops    = {{ stops_db_json | safe }};
 let watches       = [];
 
 // ── helpers ──────────────────────────────────────────────────────────────────
+
+// Stop names come from CTA and display names from the user; escape before innerHTML.
+function esc(v) {
+    return String(v ?? '').replace(/[&<>"']/g, c =>
+        ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+}
 
 function routeDot(rt, color, size) {
     size = size || 28;
@@ -163,8 +181,8 @@ function renderSavedStops() {
         <div class="cta-saved-stop">
             ${badge}
             <div class="info">
-                <div class="name">${s.display_name || s.stop_name || 'Stop #' + s.stop_id}</div>
-                <div class="meta">Stop #${s.stop_id} · ${routeLabel}${dirLabel}</div>
+                <div class="name">${esc(s.display_name || s.stop_name || 'Stop #' + s.stop_id)}</div>
+                <div class="meta">Stop #${esc(s.stop_id)} · ${esc(routeLabel + dirLabel)}</div>
             </div>
             <button type="button" class="action-button compact"
                     onclick="addSavedStopToBoard(${i})" title="Add to Board">+ Board</button>
@@ -229,8 +247,8 @@ function renderWatchList() {
         <div class="cta-watch-item">
             ${badge}
             <div class="info">
-                <div class="name">${w.display_name || 'Stop #' + w.stop_id}</div>
-                <div class="meta">Stop #${w.stop_id} · ${routeLabel}${dirLabel}</div>
+                <div class="name">${esc(w.display_name || 'Stop #' + w.stop_id)}</div>
+                <div class="meta">Stop #${esc(w.stop_id)} · ${esc(routeLabel + dirLabel)}</div>
             </div>
             <button type="button" class="action-button compact"
                     onclick="removeWatch(${i})"
@@ -266,11 +284,11 @@ function onRouteChange() {
         .then(dirs => {
             if (!Array.isArray(dirs)) throw new Error(dirs.error || 'Bad response');
             dirSel.innerHTML = '<option value="">— select a direction —</option>' +
-                dirs.map(d => `<option value="${d}">${d}</option>`).join('');
+                dirs.map(d => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
             dirSel.disabled = false;
         })
         .catch(err => {
-            dirSel.innerHTML = `<option value="">Error: ${err.message}</option>`;
+            dirSel.innerHTML = `<option value="">Error: ${esc(err.message)}</option>`;
         });
 }
 
@@ -292,11 +310,11 @@ function onDirectionChange() {
         .then(stops => {
             if (!Array.isArray(stops)) throw new Error(stops.error || 'Bad response');
             stopSel.innerHTML = '<option value="">— select a stop —</option>' +
-                stops.map(s => `<option value="${s.stpid}" data-name="${s.stpnm}">${s.stpnm}</option>`).join('');
+                stops.map(s => `<option value="${esc(s.stpid)}" data-name="${esc(s.stpnm)}">${esc(s.stpnm)}</option>`).join('');
             stopSel.disabled = false;
         })
         .catch(err => {
-            stopSel.innerHTML = `<option value="">Error: ${err.message}</option>`;
+            stopSel.innerHTML = `<option value="">Error: ${esc(err.message)}</option>`;
         });
 }
 
@@ -380,6 +398,7 @@ function addToBoard() {
 function populateRoutes(routes) {
     const routeSel = document.getElementById('add-route');
     routes.forEach(r => {
+        routeMap[r.rt] = r;
         const opt = document.createElement('option');
         opt.value = r.rt;
         opt.textContent = `${r.rt} — ${r.rtnm}`;
@@ -387,31 +406,45 @@ function populateRoutes(routes) {
     });
 }
 
+// Routes come from the static GTFS index. On a fresh install the server answers 503
+// while it downloads and builds that index (a minute or two on a Pi Zero), so poll.
+function loadRoutes(attempt) {
+    attempt = attempt || 0;
+    const notice = document.getElementById('routes-notice');
+    notice.style.display = 'block';
+    fetch('/plugin/cta_bus_departures/routes')
+        .then(r => r.json().then(data => ({ status: r.status, data })))
+        .then(({ status, data }) => {
+            if (status === 503 && data.building && attempt < 60) {
+                notice.textContent = `${data.error} This can take a couple of minutes the first time.`;
+                setTimeout(() => loadRoutes(attempt + 1), 5000);
+                return;
+            }
+            if (!Array.isArray(data)) throw new Error(data.error || 'Bad response');
+            notice.style.display = 'none';
+            populateRoutes(data);
+            // Badges in these lists use route colours, which weren't known until now.
+            renderSavedStops();
+            renderWatchList();
+        })
+        .catch(err => {
+            notice.textContent = `Could not load routes: ${err.message}`;
+        });
+}
+
 document.addEventListener('DOMContentLoaded', () => {
-    const routeSel = document.getElementById('add-route');
 
     if (routesData.length > 0) {
         populateRoutes(routesData);
     } else {
-        const notice = document.getElementById('routes-notice');
-        notice.textContent = 'Loading routes…';
-        notice.style.display = 'block';
-        fetch('/plugin/cta_bus_departures/routes')
-            .then(r => r.json())
-            .then(data => {
-                if (!Array.isArray(data)) throw new Error(data.error || 'Bad response');
-                notice.style.display = 'none';
-                populateRoutes(data);
-            })
-            .catch(err => {
-                notice.textContent = `Could not load routes: ${err.message}`;
-            });
+        loadRoutes();
     }
 
     if (loadPluginSettings) {
         try { watches = JSON.parse(pluginSettings.watches || '[]'); } catch(e) { watches = []; }
         document.getElementById('max_arrivals').value = pluginSettings.max_arrivals || '8';
         document.getElementById('min_minutes').value  = pluginSettings.min_minutes  || '0';
+        document.getElementById('data_source').value  = pluginSettings.data_source  || 'auto';
     }
 
     renderSavedStops();

@@ -64,15 +64,18 @@ grouped by trip. **IDs match Bus Tracker**: all 8 saved stops resolve on their
 route/direction. On the dev box the build takes 6.6 s at 62 MB peak RSS. Pi Zero numbers
 are still to be measured (Phase 4).
 
-### Phase 2: Settings picker on static GTFS
-- Change the `/routes`, `/directions` and `/stops` handlers in `src/blueprints/plugin.py`
-  to read from SQLite through helper functions in `gtfs_static.py`. They keep the same JSON
-  shapes the existing `settings.html` JS expects (`rt/rtnm/rtclr`, direction strings,
-  `stpid/stpnm`), so the frontend barely changes. The picker no longer needs any API key.
-- While the index is building, return 503 with "Building CTA schedule data…". The existing
-  `routes-notice` path already shows that text.
-- Drop `routes_cache.json` and `_fetch_routes`/`_get_routes`. Route colors come from
-  `routes.txt`.
+### Phase 2: Settings picker on static GTFS 🧪 (tested 2026-12-06, 10 new tests, 58 total)
+As built: `/plugin/cta_bus_departures/{routes,directions,stops}` in `src/blueprints/plugin.py`
+read the SQLite index through a shared `_cta_gtfs_lookup()` and keep Bus Tracker's JSON
+shapes, so the picker needs **no API key**. While the first index build is running they
+return `503 {"error": "Building CTA schedule data…", "building": true}` and kick the build.
+`settings.html` polls `/routes` every 5 s (up to 5 min) and shows that message. The old
+`_cta_api_key()`, the `requests` import in `plugin.py`, `routes_cache.json` and
+`_fetch_routes`/`_get_routes` are gone. Display badges take names and **GTFS colours**
+(Ben's call) from the index via `_routes_or_empty()`. Before the first build they fall
+back to `#CC0000`. Fixed along the way: `routeMap` was only filled from the page-load
+cache, so stops saved after a lazy route load got a blank `route_name`. CTA stop names and
+user display names are now HTML-escaped in the picker lists.
 
 ### Phase 3: GTFS-Realtime predictions
 New module `gtfs_rt.py`:

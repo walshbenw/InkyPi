@@ -8,9 +8,11 @@ the plugin folder to keep them out of upstream's root.
 - `cta_bus_departures.py`: plugin class, Bus Tracker client (`_fetch_predictions`),
   saved-stops DB helpers.
 - `gtfs_static.py`: static GTFS download and SQLite index, plus query helpers.
-- `settings.html`: route → direction → stop picker. It calls the proxy endpoints in
-  `src/blueprints/plugin.py` (`/plugin/cta_bus_departures/*`).
-- `data/` (gitignored): `stops_db.json`, `routes_cache.json`, `gtfs.sqlite`.
+- `settings.html`: route → direction → stop picker. It calls endpoints in
+  `src/blueprints/plugin.py` (`/plugin/cta_bus_departures/*`): routes, directions and
+  stops come from the GTFS index (no key, 503 while building), and saved_stops is the
+  JSON DB.
+- `data/` (gitignored): `stops_db.json`, `gtfs.sqlite`.
 - Tests: `tests/plugins/test_cta_*.py`. `tests/plugins/conftest.py` puts `src/` on the path.
 
 ## Commands (from repo root `~/Documents/InkyPi`)
@@ -19,18 +21,23 @@ the plugin folder to keep them out of upstream's root.
   (to force it, delete `data/gtfs.sqlite` first).
 
 ## Gotchas
-- Keys live in `.env`: `CTA_BUS_API_KEY` (Bus Tracker). Phase 3 adds `CTA_GTFS_RT_*`.
+- Keys live in `.env`: `CTA_BUS_API_KEY` (Bus Tracker, now only used for predictions).
+  Phase 3 adds `CTA_GTFS_RT_*`.
 - The target device is a Pi Zero 2 W (512 MB): stream files, never load `stop_times.txt`
   or the full RT feed into Python lists.
 - The single-instance redirect in core `plugin.py` affects all plugins (see TODO).
 
 ## Current status (2026-12-06)
-- Branch `phase-1-gtfs-static` (off `feature/plugin-ctabus`). Phase 0 ✅ and Phase 1 🧪
-  are done. Nothing is pushed, and nothing is deployed to the Pi.
-- Works: the static GTFS index builds from the real CTA feed (tested with fakes, plus one
-  real read-only download), and its IDs match Bus Tracker. The display and picker still
-  use Bus Tracker.
-- Not verified: anything on the Pi Zero (build time/RAM), and the dev web UI since Phase 0.
-- Waiting on: the CTA GTFS-RT key email (feed URL and how the key is passed).
-- Next: **Phase 2**, pointing the settings picker endpoints at `gtfs_static` (decide route
-  colours first, see TODO).
+- Branches: `phase-1-gtfs-static` → `phase-2-gtfs-picker` (stacked on
+  `feature/plugin-ctabus`). Phases 0 ✅, 1 🧪 and 2 🧪 are done. Nothing is pushed or merged,
+  and nothing is deployed to the Pi.
+- Works: the GTFS index builds from the real feed, and the settings picker (routes,
+  directions, stops) and badge colours come from it. Arrival predictions still come from
+  Bus Tracker (`CTA_BUS_API_KEY`).
+- Checked: 58 pytest tests. The dev server rendered the settings page with GTFS routes,
+  and the page's JS passes `node --check`. **Not clicked through in a browser.**
+- Not verified: anything on the Pi Zero, and the picker flow in a real browser.
+- Waiting on: the CTA GTFS-RT key email (feed URL and how the key is passed) before Phase 3
+  can be tested against the real feed.
+- Next: **Phase 3**, GTFS-RT predictions. The code can be written against the spec with
+  config read from `.env`. Ben may prefer to wait for the key.

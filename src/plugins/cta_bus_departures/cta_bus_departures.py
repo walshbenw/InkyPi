@@ -9,64 +9,11 @@ import os
 logger = logging.getLogger(__name__)
 
 CTA_BASE_URL = "https://ctabustracker.com/bustime/api/v2"
-CACHE_TTL_HOURS = 168  # 7 days
-# Runtime state (caches, saved stops, later the GTFS index). Gitignored.
+# Runtime state (saved stops, GTFS index). Gitignored.
 DATA_DIR = os.path.join(os.path.dirname(__file__), "data")
-ROUTES_CACHE_FILE = os.path.join(DATA_DIR, "routes_cache.json")
 STOPS_DB_FILE = os.path.join(DATA_DIR, "stops_db.json")
 
 CTA_RED = "#CC0000"
-
-
-# ── routes cache ──────────────────────────────────────────────────────────────
-
-def _load_routes_cache():
-    try:
-        if not os.path.exists(ROUTES_CACHE_FILE):
-            return None
-        age_hours = (datetime.now().timestamp() - os.path.getmtime(ROUTES_CACHE_FILE)) / 3600
-        if age_hours > CACHE_TTL_HOURS:
-            return None
-        with open(ROUTES_CACHE_FILE, "r") as f:
-            data = json.load(f)
-        if data:
-            return data
-    except Exception as e:
-        logger.warning(f"Could not read routes cache: {e}")
-    return None
-
-
-def _save_routes_cache(routes):
-    try:
-        os.makedirs(DATA_DIR, exist_ok=True)
-        with open(ROUTES_CACHE_FILE, "w") as f:
-            json.dump(routes, f)
-    except Exception as e:
-        logger.warning(f"Could not write routes cache: {e}")
-
-
-def _fetch_routes(api_key):
-    resp = requests.get(
-        f"{CTA_BASE_URL}/getroutes",
-        params={"key": api_key, "format": "json"},
-        timeout=15,
-    )
-    resp.raise_for_status()
-    raw = resp.json().get("bustime-response", {}).get("routes", [])
-    return [
-        {"rt": r["rt"], "rtnm": r.get("rtnm", r["rt"]), "rtclr": r.get("rtclr", CTA_RED)}
-        for r in raw
-    ]
-
-
-def _get_routes(api_key):
-    routes = _load_routes_cache()
-    if routes:
-        return routes
-    routes = _fetch_routes(api_key)
-    if routes:
-        _save_routes_cache(routes)
-    return routes
 
 
 # ── saved stops DB ────────────────────────────────────────────────────────────
@@ -164,6 +111,13 @@ def _fetch_predictions(api_key, stop_id, route=None, top=10):
     return predictions, stop_name
 
 
+def _routes_or_empty():
+    try:
+        return gtfs_static.get_routes(DATA_DIR)
+    except gtfs_static.IndexNotReady:
+        return []
+
+
 # ── plugin class ──────────────────────────────────────────────────────────────
 
 class CtaBusDepartures(BasePlugin):
@@ -173,8 +127,8 @@ class CtaBusDepartures(BasePlugin):
         template_params["style_settings"] = True
         # Refresh the static GTFS index in the background (no-op if checked today).
         gtfs_static.ensure_index_async(DATA_DIR)
-        # Both populated from on-disk cache/db — empty on very first run
-        template_params["routes_json"] = json.dumps(_load_routes_cache() or [])
+        # Empty while the first index build runs; the page then polls /routes.
+        template_params["routes_json"] = json.dumps(_routes_or_empty())
         template_params["stops_db_json"] = json.dumps(load_stops_db())
         return template_params
 
@@ -202,8 +156,9 @@ class CtaBusDepartures(BasePlugin):
         now = datetime.now()
         updated = now.strftime("%-I:%M %p")
 
-        routes = _get_routes(api_key)
-        route_index = {r["rt"]: r for r in routes}
+        # Names and colours for the badges. Missing until the first index build
+        # finishes; arrivals still render, with the default colour.
+        route_index = {r["rt"]: r for r in _routes_or_empty()}
 
         stop_groups = []
         per_group = max(1, max_arrivals // len(watches))
